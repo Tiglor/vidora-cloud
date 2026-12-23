@@ -15,18 +15,30 @@ public interface SearchHistoryMapper extends BaseMapper<SearchHistory> {
      * 语句里「不写」 {@code search_count} 的初值以外的任何列：
      * {@code search_count} 靠 DDL 的 {@code DEFAULT 1}，
      * {@code create_time} 和 {@code last_search_time} 靠 {@code DEFAULT CURRENT_TIMESTAMP}，
-     * 而 {@code last_search_time} 还带 {@code ON UPDATE CURRENT_TIMESTAMP}，
-     * 更新分支不用显式赋值它就会自己往前走。
+     * 更新分支显式把 {@code last_search_time} 刷成当前时间。
      * </p>
      * <p>
-     * 返回值不是行数：{@code ON DUPLICATE KEY UPDATE} 返回 1=插入、2=更新、0=值没变，
+     * 返回值不是行数：{@code ON CONFLICT DO UPDATE} 插入与更新都返回 1，
      * 调用方不要拿它当计数用。
      * </p>
      */
     @Update("""
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO search_history (user_id, keyword)
             VALUES (#{userId}, #{keyword})
             ON DUPLICATE KEY UPDATE search_count = search_count + 1
+            </when>
+            <otherwise>
+            INSERT INTO search_history (user_id, keyword)
+            VALUES (#{userId}, #{keyword})
+            ON CONFLICT (user_id, keyword) DO UPDATE SET
+                search_count = search_history.search_count + 1,
+                last_search_time = CURRENT_TIMESTAMP
+            </otherwise>
+            </choose>
+            </script>
             """)
     int upsertSearch(@Param("userId") Long userId, @Param("keyword") String keyword);
 }

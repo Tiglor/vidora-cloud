@@ -17,10 +17,13 @@ public interface SecurityAuditMapper extends BaseMapper<SecurityAudit> {
      * 会因为几周前的一次人工放行而一直畅通。
      * </p>
      * <p>
-     * 返回值同 {@code ON DUPLICATE KEY UPDATE} 的约定：1-插入 2-更新 0-没变，不是行数。
+     * 方言按当前 JDBC 连接的 {@code _databaseId} 自动选择。
      * </p>
      */
     @Insert("""
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO content_security_audit
                 (target_type, target_id, risk_level, risk_label, machine_result, manual_result)
             VALUES
@@ -30,6 +33,20 @@ public interface SecurityAuditMapper extends BaseMapper<SecurityAudit> {
                 risk_label     = VALUES(risk_label),
                 machine_result = VALUES(machine_result),
                 manual_result  = NULL
+            </when>
+            <otherwise>
+            INSERT INTO content_security_audit
+                (target_type, target_id, risk_level, risk_label, machine_result, manual_result)
+            VALUES
+                (#{targetType}, #{targetId}, #{riskLevel}, #{riskLabel}, #{machineResult}, NULL)
+            ON CONFLICT (target_type, target_id) DO UPDATE SET
+                risk_level     = EXCLUDED.risk_level,
+                risk_label     = EXCLUDED.risk_label,
+                machine_result = EXCLUDED.machine_result,
+                manual_result  = NULL
+            </otherwise>
+            </choose>
+            </script>
             """)
     int upsertMachineResult(@Param("targetType") String targetType,
                             @Param("targetId") Long targetId,

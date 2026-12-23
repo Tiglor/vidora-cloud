@@ -22,18 +22,19 @@ public interface RecommendResultMapper extends BaseMapper<RecommendResult> {
      * 插入时两列都不出现在列清单里，走 DDL 的 {@code DEFAULT 0}。
      * </p>
      * <p>
-     * <b>返回值不是行数</b>：MySQL 对 {@code ON DUPLICATE KEY UPDATE} 的约定是
-     * 插入返回 1、更新返回 2、命中但值没变返回 0，一批 N 条的返回值在 0 到 2N 之间。
+     * <b>返回值不是行数</b>：PostgreSQL 对 {@code ON CONFLICT DO UPDATE} 每条插入或更新都返回 1。
      * 调用方要的是「这批写进去了没有」，不是精确条数。
      * </p>
      * <p>
      * 单条语句的 {@code items} 数量由服务层分批控制（见
-     * {@code RecommendResultServiceImpl.BATCH_CHUNK}）：一条 foreach 拼出来的 SQL
-     * 长度受 {@code max_allowed_packet} 限制，超了是整批失败而不是少写几条。
+     * {@code RecommendResultServiceImpl.BATCH_CHUNK}），且同批内唯一键由服务层去重——
+     * PostgreSQL 不允许一条 {@code ON CONFLICT DO UPDATE} 语句重复命中同一行两次。
      * </p>
      */
     @Insert("""
             <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO recommend_result (user_id, video_id, scene, score, algo_type)
             VALUES
             <foreach collection="items" item="it" separator=",">
@@ -42,6 +43,18 @@ public interface RecommendResultMapper extends BaseMapper<RecommendResult> {
             ON DUPLICATE KEY UPDATE
                 score     = VALUES(score),
                 algo_type = VALUES(algo_type)
+            </when>
+            <otherwise>
+            INSERT INTO recommend_result (user_id, video_id, scene, score, algo_type)
+            VALUES
+            <foreach collection="items" item="it" separator=",">
+                (#{it.userId}, #{it.videoId}, #{it.scene}, #{it.score}, #{it.algoType})
+            </foreach>
+            ON CONFLICT (user_id, video_id, scene) DO UPDATE SET
+                score     = EXCLUDED.score,
+                algo_type = EXCLUDED.algo_type
+            </otherwise>
+            </choose>
             </script>
             """)
     int batchUpsert(@Param("items") List<RecommendResult> items);

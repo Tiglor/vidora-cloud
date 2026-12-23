@@ -4,28 +4,41 @@ server:
 spring:
   application:
     name: system-service
+  config:
+    import: optional:nacos:${spring.application.name}.yaml
 
   # Datasource：单库 vidora_cloud（SQL/vidora_cloud.sql 按业务分节）。库不隔离了，边界靠表名前缀守：
   # 本服务只管 sys_* / user_* 和两张审计表，别的节只读不写、要写就走服务间调用。
   datasource:
-    driver-class-name: com.mysql.cj.jdbc.Driver
-    url: jdbc:mysql://127.0.0.1:3306/vidora_cloud?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
-    username: ${SPRING_DATASOURCE_USERNAME:root}
-    password: ${SPRING_DATASOURCE_PASSWORD:123456}
+    driver-class-name: org.postgresql.Driver
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://192.168.1.56:5432/vidora_cloud?stringtype=unspecified}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:lims@postgresSQL2027}
 
   # Redis
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:xiao123456}
-      database: 0
+      host: ${SPRING_DATA_REDIS_HOST:192.168.1.56}
+      port: ${SPRING_DATA_REDIS_PORT:6378}
+      password: ${SPRING_DATA_REDIS_PASSWORD:lims@2026nw}
+      database: ${SPRING_DATA_REDIS_DATABASE:3}
 
-  # Nacos：当前只用服务注册与发现，配置中心暂缓（重新启用步骤见 .code/ARCHITECTURE.md 6.2）
+  # Nacos：服务注册与发现 + 配置中心（独立命名空间 vidora）
   cloud:
     nacos:
       discovery:
-        server-addr: 127.0.0.1:8848
+        server-addr: ${NACOS_SERVER_ADDR:192.168.1.58:8848}
+        namespace: ${NACOS_NAMESPACE:d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:192.168.1.58:8848}
+        namespace: ${NACOS_NAMESPACE:d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        group: DEFAULT_GROUP
+        file-extension: yaml
+        refresh-enabled: true
 
 # Dubbo：本服务是 provider，把 RemoteUserApi / RemoteClientApi 导出给 auth-service。
 # 扫描哪个包由启动类上的 @EnableDubbo 指定，这里刻意不写 dubbo.scan.base-packages——
@@ -49,7 +62,7 @@ dubbo:
     # 当成 HTTP 实例一起做负载均衡，打到 Dubbo 端口的 HTTP 请求全部 500。
     # Gateway 看到的只应该是 Spring Cloud 注册的 HTTP 端口（8108），Dubbo provider/consumer
     # 的互相发现走独立 namespace，互不干扰。
-    address: ${DUBBO_REGISTRY_ADDRESS:nacos://127.0.0.1:8848?namespace=dubbo}
+    address: ${DUBBO_REGISTRY_ADDRESS:nacos://192.168.1.58:8848?namespace=d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe&username=nacos&password=nacos}
     # 本项目不用 Nacos 做配置管理（配置全写死在 application.yml 里），也不发布元数据中心。
     # 开关只能写在 registry 上——dubbo.config-center.enabled / dubbo.metadata-report.enabled
     # 是无效属性（Dubbo 3.3.6 的这两个 config 类没有 enabled 字段，绑定时被静默忽略），

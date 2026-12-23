@@ -16,7 +16,7 @@ mvn -o -q -Dmaven.legacyLocalRepo=true -pl vidora-modules/vidora-content -am com
 
 # B. 改了网关 / 公共模块 —— 把受影响下游一起带上
 mvn -o -q -Dmaven.legacyLocalRepo=true -pl vidora-gateway -am compile
-mvn -o -q -Dmaven.legacyLocalRepo=true -pl vidora-common/common-log -am compile
+mvn -o -q -Dmaven.legacyLocalRepo=true -pl vidora-common/vidora-common-log -am compile
 
 # C. 全仓（最稳，慢一些）
 mvn -o -Dmaven.legacyLocalRepo=true compile
@@ -31,7 +31,7 @@ mvn -o -Dmaven.legacyLocalRepo=true compile
 | `Could not resolve dependencies` / 联网超时 | 漏了 `-o` 或漏了 `-Dmaven.legacyLocalRepo=true` | 补上参数重跑 |
 | `invalid target release: 25` / `Unsupported class file major version` | 没设 `JAVA_HOME`（默认 java 是 1.8） | 先 export |
 | `找不到符号 IService / ServiceImpl` | 导成了 `extension.service.*`，应为 **`com.baomidou.mybatisplus.spring.service[.impl]`** | 改 import |
-| 找不到 `spring-boot-starter-aop` | Boot 4 已改名 **`spring-boot-starter-aspectj`** | 见 `common-log/pom.xml` |
+| 找不到 `spring-boot-starter-aop` | Boot 4 已改名 **`spring-boot-starter-aspectj`** | 见 `vidora-common-log/pom.xml` |
 | Jackson 类冲突/选型异常 | Boot 4 容器内是 Jackson 3（`tools.jackson`），本工程统一 **Jackson 2（`com.fasterxml`）** | 对齐现有 import |
 
 **编译绿的边界**：它只能证明类型对得上。路由缺失、权限漏配、SQL 未执行、字段语义错、运行时 N+1 —— 全都编得过。**不许把「编译通过」写成「功能已验证」**。
@@ -71,7 +71,7 @@ mvn -o dependency:build-classpath -Dmdep.outputFile=/c/tmp/cp/{目标服务}.txt
   -d /c/tmp .code/tools/FieldProbe.java
 # 公共模块的编译产物排在前面，否则继承来的 BaseEntity 字段读的是旧 jar，虚报缺描述
 "$JAVA_HOME/bin/java.exe" -Dstdout.encoding=UTF-8 \
-  -cp "C:/tmp;vidora-common/common-core/target/classes;vidora-common/common-log/target/classes;vidora-modules/{目标服务}/target/classes;$(tr -d '\r\n' < /c/tmp/cp/{目标服务}.txt)" \
+  -cp "C:/tmp;vidora-common/vidora-common-core/target/classes;vidora-common/vidora-common-log/target/classes;vidora-modules/{目标服务}/target/classes;$(tr -d '\r\n' < /c/tmp/cp/{目标服务}.txt)" \
   FieldProbe {全限定类名...}      # 输出「缺=0」才算字段描述齐
 
 # 契约下游：三端的类型文件（admin src/api/types.ts、mobile src/types/index.ts、web src/api/*.js 的注释）是各自手抄的副本，
@@ -80,7 +80,7 @@ mvn -o dependency:build-classpath -Dmdep.outputFile=/c/tmp/cp/{目标服务}.txt
 #   2) 交付里点名「改了哪个字段 / 哪一端的哪个类型文件要跟着改」（判据见 coding-standards 3.1）
 
 # 缓存名是否已登记
-grep -n "{域}:" vidora-common/common-redis/src/main/java/org/tiglor/common/redis/CacheNames.java
+grep -n "{域}:" vidora-common/vidora-common-redis/src/main/java/org/tiglor/common/redis/CacheNames.java
 
 # 行尾有没有被改坏 —— 用字节计数。别用 `grep -cU $'\r'`：本机 Git Bash 下它把每一行都判成命中，
 # 对纯 LF 文件也报「有 CR」，是个假阳性判据（实测 RemoteLogSink.java 报 113，字节数其实是 0）。
@@ -166,7 +166,7 @@ curl -si -H "X-User-Id: 1" -H "X-User-Permissions: content:category:manage" \
   -H "X-Client-Key: admin" http://127.0.0.1:8103/categories/page
 ```
 
-`HeaderAuthenticationFilter` 就是靠这些头还原身份（常量在 `common-core/.../security/SecurityHeaders.java`）。直连通、经网关不通 → 问题在路由或 StripPrefix；两边都不通 → 问题在服务本身。
+`HeaderAuthenticationFilter` 就是靠这些头还原身份（常量在 `vidora-common-core/.../security/SecurityHeaders.java`）。直连通、经网关不通 → 问题在路由或 StripPrefix；两边都不通 → 问题在服务本身。
 
 注意：**这只用于诊断**。手工伪造身份头不等于验过了真实鉴权链路，第 ⑤ 条那种真 token 的用例仍然必须跑。
 

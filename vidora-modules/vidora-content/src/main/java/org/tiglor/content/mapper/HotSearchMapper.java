@@ -19,19 +19,30 @@ public interface HotSearchMapper extends BaseMapper<HotSearch> {
      * 新行的 rank 先给 0，等重算时统一分配。
      * </p>
      * <p>
-     * {@code rank} 是 MySQL 8 保留字，列名必须带反引号。
-     * </p>
-     * <p>
-     * 返回值同 {@code ON DUPLICATE KEY UPDATE} 的约定：1-插入 2-更新 0-没变，不是行数。
+     * 方言按当前 JDBC 连接的 {@code _databaseId} 自动选择。
      * </p>
      */
     @Insert("""
-            INSERT INTO content_hot_search (keyword, heat_score, `rank`, search_count, status, rank_date)
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
+            INSERT INTO content_hot_search (keyword, heat_score, hot_rank, search_count, status, rank_date)
             VALUES (#{keyword}, #{heatScore}, 0, #{searchCount}, #{status}, #{rankDate})
             ON DUPLICATE KEY UPDATE
                 heat_score   = VALUES(heat_score),
                 search_count = VALUES(search_count),
                 status       = VALUES(status)
+            </when>
+            <otherwise>
+            INSERT INTO content_hot_search (keyword, heat_score, hot_rank, search_count, status, rank_date)
+            VALUES (#{keyword}, #{heatScore}, 0, #{searchCount}, #{status}, #{rankDate})
+            ON CONFLICT (keyword, rank_date) DO UPDATE SET
+                heat_score   = EXCLUDED.heat_score,
+                search_count = EXCLUDED.search_count,
+                status       = EXCLUDED.status
+            </otherwise>
+            </choose>
+            </script>
             """)
     int upsert(@Param("keyword") String keyword,
                @Param("heatScore") int heatScore,

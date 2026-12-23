@@ -14,10 +14,8 @@ import java.time.LocalDateTime;
 /**
  * 某一天的热搜榜单，{@code uk_keyword_date(keyword, rank_date)} 决定一个词一天只有一行。
  * <p>
- * <b>{@code rank} 是 MySQL 8 的保留字</b>（窗口函数 RANK()），所以字段上必须写
- * {@code @TableField("`rank`")} 把反引号带进列名。不加的话 MyBatis-Plus 生成的
- * {@code ORDER BY rank ASC} 会直接报语法错误——而 DDL 里因为有反引号是能建表的，
- * 光看建表脚本发现不了这个坑。
+ * 物理列名取 {@code hot_rank}：{@code rank} 是 MySQL 8 保留字，改名后才能同时兼容
+ * MySQL 与 PostgreSQL；Java 字段名仍叫 {@code rank}，对外 JSON 结构不变。
  * </p>
  * <p>
  * 表上没有 {@code update_time}：榜单是按天生成的快照，一天之内的改动（下线敏感词、重算排名）
@@ -41,7 +39,7 @@ public class HotSearch implements Serializable {
     private Integer heatScore;
 
     /** 榜单排名，1 开始；由 {@code HotSearchService#rebuild} 按热度重算，不接受外部直接指定 */
-    @TableField("`rank`")
+    @TableField("hot_rank")
     private Integer rank;
 
     /** 这个词的搜索次数，热度相同时的重排次排序键；由调用方随 upsert 上报，本模块不自己统计 */

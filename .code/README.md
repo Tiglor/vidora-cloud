@@ -45,12 +45,11 @@ mvn -o -Dmaven.legacyLocalRepo=true compile
 | `pom.xml` | 父 POM：版本托管全在这里，子模块不写版本号 |
 | `vidora-gateway/` | WebFlux 网关（8080）：路由表 + `GatewayAuthFilter` + `TraceIdGlobalFilter` |
 | `vidora-auth/` | auth-service（8101）：注册、登录签发 JWT、`/profile/**` 用户自助偏好。**不连库**——pom 里没有 mybatis-plus starter 也没有 mysql 驱动，用户与客户端全部经 Dubbo 向 system-service 取 |
-| `vidora-common/common-core/` | `ApiResult` / `BizException` / `ResultCode` / `BaseEntity` / `JwtUtil` / 安全头与 `UserContext` / `TraceIds` / `logback/logback-base.xml` |
-| `vidora-common/common-log/` | `@OperLog` + `BusinessType` + `OperLogAspect` + `AuditJson`（脱敏）+ `FileLogSink` / `RemoteLogSink` |
-| `vidora-common/common-redis/` | Spring Cache 装配 + `CacheNames` 常量表 |
-| `vidora-common/common-test/` | 只有一个 `MpTestSupport.java`，放在 **main** 源码目录；只有 `vidora-interact`、`vidora-message` 两个 pom 以 test scope 引它 |
+| `vidora-common/vidora-common-core/` | `ApiResult` / `BizException` / `ResultCode` / `BaseEntity` / `JwtUtil` / 安全头与 `UserContext` / `TraceIds` / `logback/logback-base.xml` |
+| `vidora-common/vidora-common-log/` | `@OperLog` + `BusinessType` + `OperLogAspect` + `AuditJson`（脱敏）+ `FileLogSink` / `RemoteLogSink` |
+| `vidora-common/vidora-common-redis/` | Spring Cache 装配 + `CacheNames` 常量表 |
+| `vidora-common/vidora-common-test/` | 只有一个 `MpTestSupport.java`，放在 **main** 源码目录；只有 `vidora-interact`、`vidora-message` 两个 pom 以 test scope 引它 |
 | `vidora-api/vidora-api-{服务名}/` | **服务间调用契约**：interface + DTO 由**被调用方**拥有并发布，不引 `spring-web`（保持传输层中立）。HTTP 侧是 `XxxApi` + `ApiResult`，RPC 侧是 `RemoteXxxApi` + 裸 DTO，**两套并存且不合并**。新增子模块要同时登记 `vidora-api/pom.xml` 的 `<modules>` 与根 `pom.xml` 的 `dependencyManagement`；判据见 `ARCHITECTURE.md` 6.2.1 |
-| `vidora-integration/` | 第三方适配层（防腐层）：平台**外部**系统的客户端与模型转换。内部服务间调用不放这里（放 `vidora-api`）；尚无真实调用方，别为了填模块造假客户端 |
 | `vidora-modules/vidora-{system,video,content,interact,message,search,recommend}/` | 7 个业务服务，端口 8102–8108。`vidora-system` 是 RBAC 实体与 Mapper 的**唯一归属**（原 `common-user` 已删），并以 `@DubboService` 在 20880 暴露 `RemoteUserApi` / `RemoteClientApi` |
 | `SQL/` | **一个业务库、一个文件**：`vidora_cloud.sql` 是 `SQL/` 下唯一的文件，库名 `vidora_cloud`、33 张表按业务功能分 8 节，只描述目标态（建库 + 全部建表 + 种子），不保留迁移脚本。建库建表是普通 DDL（不带 `IF NOT EXISTS`，已有库上重跑直接报错），只有种子用 `INSERT IGNORE`；表与列都必须带 `COMMENT`。**默认由用户手工执行**，AI 不自行跑，除非用户在当前会话点名（见 `agent-rules.md` 第四节） |
 | `deploy/docker-compose.yml` | 基础设施 + 9 服务编排；`../SQL` 只在 MySQL **首次初始化**时生效 |

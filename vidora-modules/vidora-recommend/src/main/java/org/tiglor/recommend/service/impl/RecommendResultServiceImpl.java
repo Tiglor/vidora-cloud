@@ -21,7 +21,9 @@ import org.tiglor.recommend.service.RecommendResultService;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -145,18 +147,19 @@ public class RecommendResultServiceImpl extends ServiceImpl<RecommendResultMappe
     @Override
     public int batchUpsert(RecommendBatchRequest request) {
         List<RecommendItemRequest> items = request.getItems();
-        List<RecommendResult> rows = new ArrayList<>(items.size());
+        // 按 uk_user_video_scene 去重（保留最后一条）：PostgreSQL 的 ON CONFLICT DO UPDATE
+        // 不允许同一条语句里两次命中同一行
+        Map<String, RecommendResult> deduped = new LinkedHashMap<>();
         for (RecommendItemRequest item : items) {
             RecommendResult row = new RecommendResult();
             row.setUserId(item.getUserId());
             row.setVideoId(item.getVideoId());
-            // 存规范值而不是原始字符串："HOME" 和 "home" 在 _ci 唯一键下是同一行，
-            // 但库里会留下两种写法，事后按 scene 统计还得再做一次大小写归一
             row.setScene(RecommendScene.of(item.getScene()).getCode());
             row.setAlgoType(AlgoType.of(item.getAlgoType()).getCode());
             row.setScore(item.getScore() == null ? BigDecimal.ZERO : item.getScore());
-            rows.add(row);
+            deduped.put(row.getUserId() + ":" + row.getVideoId() + ":" + row.getScene(), row);
         }
+        List<RecommendResult> rows = new ArrayList<>(deduped.values());
         // 不包事务：upsert 幂等，中途失败算法任务重跑整批即可；
         // 把几十条 INSERT 圈在一个事务里只会长时间占着连接
         for (int from = 0; from < rows.size(); from += BATCH_CHUNK) {

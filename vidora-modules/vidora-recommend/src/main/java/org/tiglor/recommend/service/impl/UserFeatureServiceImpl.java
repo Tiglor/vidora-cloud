@@ -15,7 +15,9 @@ import org.tiglor.recommend.service.UserFeatureService;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 用户行为特征。
@@ -54,17 +56,18 @@ public class UserFeatureServiceImpl extends ServiceImpl<UserFeatureMapper, UserF
     public int batchUpsert(UserFeatureBatchRequest request) {
         requireUserId(request.getUserId());
         List<UserFeatureItemRequest> items = request.getItems();
-        List<UserFeature> rows = new ArrayList<>(items.size());
+        // 按 uk_user_feature 去重（保留最后一条）：PostgreSQL 的 ON CONFLICT DO UPDATE
+        // 不允许同一条语句里两次命中同一行
+        Map<String, UserFeature> deduped = new LinkedHashMap<>();
         for (UserFeatureItemRequest item : items) {
             UserFeature row = new UserFeature();
             row.setUserId(request.getUserId());
-            // 存规范值：featureType 是唯一键的一段，"TAG" 和 "tag" 在 _ci 下算同一行，
-            // 但库里留下两种写法会让按类型统计多一步归一
             row.setFeatureType(FeatureType.of(item.getFeatureType()).getCode());
             row.setFeatureValue(item.getFeatureValue().trim());
             row.setWeight(item.getWeight() == null ? BigDecimal.ZERO : item.getWeight());
-            rows.add(row);
+            deduped.put(row.getFeatureType() + ":" + row.getFeatureValue(), row);
         }
+        List<UserFeature> rows = new ArrayList<>(deduped.values());
         // 不包事务，理由同 RecommendResultServiceImpl.batchUpsert
         for (int from = 0; from < rows.size(); from += BATCH_CHUNK) {
             baseMapper.batchUpsert(rows.subList(from, Math.min(from + BATCH_CHUNK, rows.size())));

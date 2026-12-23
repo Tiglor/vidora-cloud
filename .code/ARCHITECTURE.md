@@ -2,7 +2,7 @@
 
 > 📦 **本仓库是「后端独立包」。前端是三个独立包**——`../vidora-web`（桌面消费站）、`../vidora-mobile`（uni-app）、`../vidora-admin`（运营后台），各自维护，只通过网关 REST API 与本仓库协作；本仓库不含任何前端代码。
 >
-> **构建状态（2026-10-06）**：JDK 25 + Spring Boot 4.0.7 下，根工程 **19 个模块**（4 个聚合 pom + 9 个可运行服务 + 6 个库）`mvn -o clean install -DskipTests` 已 **BUILD SUCCESS**（产物字节码 major=69，即 Java 25）。本轮变化：`vidora-common/common-user` 已删除，RBAC 实体与 Mapper 收归 `vidora-modules/vidora-system`，用户数据只剩一个读写方；Dubbo **3.3.6** 落地，auth-service 不再连库，用户 / 角色 / 权限 / 客户端经 `RemoteUserApi`、`RemoteClientApi` 向 system-service 取（契约见 6.2.1，两个只在启动期暴露的依赖坑见第 0 节 #7 #8）。历史上的存储、FFmpeg 多媒体处理、异步多清晰度 HLS 转码流水线（提交任务 + Worker 池 + 状态机 + 重试）均保持全绿。
+> **构建状态（2026-10-06）**：JDK 25 + Spring Boot 4.0.7 下，根工程 **18 个模块**（4 个聚合 pom + 9 个可运行服务 + 5 个库）`mvn -o clean install -DskipTests` 已 **BUILD SUCCESS**（产物字节码 major=69，即 Java 25）。本轮变化：`vidora-common/common-user` 已删除，RBAC 实体与 Mapper 收归 `vidora-modules/vidora-system`，用户数据只剩一个读写方；Dubbo **3.3.6** 落地，auth-service 不再连库，用户 / 角色 / 权限 / 客户端经 `RemoteUserApi`、`RemoteClientApi` 向 system-service 取（契约见 6.2.1，两个只在启动期暴露的依赖坑见第 0 节 #7 #8）。历史上的存储、FFmpeg 多媒体处理、异步多清晰度 HLS 转码流水线（提交任务 + Worker 池 + 状态机 + 重试）均保持全绿。
 
 ## 0. Boot 4 / JDK 25 迁移要点（踩坑记录）
 
@@ -47,10 +47,10 @@
 | 后端运行时 | JDK | **25 LTS**（25.0.4.1） | BellSoft JDK 25 |
 | 后端框架 | Spring Boot | **4.0.7** | Spring Framework 7.0 / Jakarta EE |
 | 微服务体系 | Spring Cloud Alibaba | **2025.1.0.0** | 底层 Spring Cloud 2025.1.3（Oakwood），对应 Boot 4.0.x |
-| 注册中心（配置中心暂未接入，见 6.2） | Nacos client | **3.2.4** | SCA 默认 3.1.1，已显式覆盖 |
+| 注册中心 + 配置中心（见 6.2） | Nacos client | **3.2.4** | `192.168.1.58:8848`，命名空间 `vidora`；SCA 默认 3.1.1，已显式覆盖 |
 | ORM | MyBatis-Plus | **3.5.17** + `mybatis-plus-jsqlparser` + `mybatis-spring 4.0.0` | 逻辑删除 + 自动填充 + 分页 |
 | 服务间同步 RPC | Apache Dubbo | **3.3.6**（逐构件钉版本，不用 dubbo-bom） | 注册中心复用 Nacos，端口 20880；当前唯一链路 auth-service → system-service，形态与坑见 6.2.2 |
-| 数据库 | MySQL | 8.0 | 单个业务库 `vidora_cloud`，边界靠表名前缀与服务间调用（见 5、6.2.1） |
+| 数据库 | PostgreSQL | 15.12 | 56 服务器 `192.168.1.56:5432` 单库 `vidora_cloud`，边界靠表名前缀与服务间调用（见 5、6.2.1） |
 | 缓存 | Redis | 7 | `spring-boot-starter-data-redis` + `vidora-common-redis`（Spring Cache 抽象，JSON 序列化 + 按缓存名分 TTL） |
 | 分布式锁 | Redisson | **4.7.0**（原生 jar，不用 starter） | `RedissonConfig` 手动产 `RedissonClient`，与 Lettuce 并存；已落地的锁见 12.1 |
 | 认证 | JWT | 0.12.6 | BCrypt 加密密码 |
@@ -79,7 +79,7 @@
 | search-service | 8106 | SearchHistory / SearchKeywordStat / SearchSuggest | 我的搜索历史、全站词频统计（按天）、建议词字典与自动挖掘；**检索本身未接 ES**，见第 13 节 |
 | recommend-service | 8107 | RecommendResult / AlgoConfig / UserFeature | 推荐流（取出即标记曝光）、点击上报、算法配置（进 Redis）、用户画像批量写入，见第 12 节 |
 
-上表是 9 个**可运行服务**。仓库里还有三类只出 jar 的模块：`vidora-common/*` 公共库（见第 3 节）、`vidora-api/vidora-api-{服务名}` 服务间调用契约、`vidora-integration` 第三方适配层（后两者的归属判据见 6.2.1）。
+上表是 9 个**可运行服务**。仓库里还有两类只出 jar 的模块：`vidora-common/*` 公共库（见第 3 节）、`vidora-api/vidora-api-{服务名}` 服务间调用契约（归属判据见 6.2.1）。
 
 其中只有 7 个服务连库，且全部指向同一个业务库 `vidora_cloud`（归属靠表名前缀，见第 5 节与 6.2.1）；gateway 与 auth-service 不连库。
 
@@ -130,14 +130,15 @@ org.tiglor.{module}.{service}/
 
 ## 5. 数据初始化
 
-`SQL/` 下只有一个文件 `SQL/vidora_cloud.sql`（约 804 行，LF）：建一个业务库 `vidora_cloud`、33 张表按 8 个业务功能分节，
-执行方式是 `mysql -u root -p < SQL/vidora_cloud.sql`（详见 README.md 快速开始）。
+`SQL/` 下只有一个文件 `SQL/vidora_cloud.sql`（PostgreSQL 15 版，LF）：建一个业务库 `vidora_cloud`、33 张表按 8 个业务功能分节，
+执行方式是 `psql -h 192.168.1.56 -p 5432 -U postgres -d postgres -f SQL/vidora_cloud.sql`（文件自带 `CREATE DATABASE`）。
 原先的七个 schema / 七个文件已合并为这一个单库单文件。
 
-- **DDL 用普通写法，不写 `IF NOT EXISTS`**：库或表已存在就直接报错停下（`ERROR 1050 Table 'x' already exists`），
-  而不是静默跳过——静默跳过会让人以为改动已经生效，其实存量库一个字都没变。
-  所以这个文件是**全量创建脚本而不是可重复执行的补丁**：改完结构的重建方式是 `DROP DATABASE vidora_cloud;` 后重跑本文件，
-  不方便重建的手工执行本次变更等价的 `ALTER`。只有种子数据保留 `INSERT IGNORE`（那是 DML 的幂等，刻意没有推广到 DDL）。
+- **DDL 用普通写法，不写 `IF NOT EXISTS`**：库或表已存在就直接报错停下，而不是静默跳过——
+  静默跳过会让人以为改动已经生效，其实存量库一个字都没变。
+  所以这个文件是**全量创建脚本而不是可重复执行的补丁**：改完结构的重建方式是 `DROP DATABASE vidora_cloud WITH (FORCE);` 后重跑本文件，
+  不方便重建的手工执行本次变更等价的 `ALTER`。只有种子数据保留 `ON CONFLICT DO NOTHING`（DML 幂等）。
+  文件末尾还包含 IDENTITY 序列同步、`update_time` 触发器以及表/列注释。
 - **只有 7 个服务连库**：gateway 不连，auth-service 也不连（用户与客户端经 Dubbo 向 system-service 取，见 6.2.2）。
 - **每节归属看表名前缀**：一、用户与权限（system-service）／二、审计日志（见下）／三、视频与转码（video-service）／
   四、内容运营（content-service）／五、互动（interact-service）／六、站内消息（message-service）／
@@ -156,14 +157,18 @@ org.tiglor.{module}.{service}/
   （`{code,message,data}`，且 HTTP 状态码与业务码一致）。因此只看 body 里 `code` 字段的客户端
   （如 uni-app：`uni.request` 对 4xx/5xx 也走 `success` 回调）必须同时判 `statusCode`，否则会把网关 401 当成成功。
 - 校验通过后将 `userId` 以 `X-User-Id` 请求头透传给下游微服务，业务服务可直接取用。
-- 复用 `../vidora-common/common-core` 的 `JwtUtil`（网关以「排除 spring-boot-starter-web」方式引入公共核心，避免与 WebFlux 冲突）。
+- 复用 `../vidora-common/vidora-common-core` 的 `JwtUtil`（网关以「排除 spring-boot-starter-web」方式引入公共核心，避免与 WebFlux 冲突）。
 
-### 6.2 配置管理现状：每服务一个 `application.yml`，Nacos 只做服务发现
+### 6.2 配置管理现状：Nacos 配置中心 + 服务发现（`vidora` 命名空间）
 
-- **配置中心暂未接入。** 每个服务（含网关）的全部配置都收在自己 `src/main/resources/application.yml` 这一个文件里，
-  用 `# Datasource` / `# Redis` / `# MyBatis-Plus` / `# SpringDoc` / `# Logging` 这样的分段注释隔开。
-- Nacos 只保留 `spring.cloud.nacos.discovery.server-addr`；`spring.cloud.nacos.config` 整块已删除，
-  9 个服务的 pom 里也**不再有** `spring-cloud-starter-alibaba-nacos-config`。
+- **配置中心已接入。** Nacos `192.168.1.58:8848`（控制台 `18080/next`），独立命名空间 `vidora`
+  （ID `d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe`，账号 `nacos/nacos`），dataId 为 `<服务名>.yaml`（`DEFAULT_GROUP`）。
+  9 个服务通过 `spring.config.import: optional:nacos:${spring.application.name}.yaml` 读取配置，
+  本地 `application.yml` 保留同值默认值作为兜底。
+- 9 个服务的 pom 均已引入 `spring-cloud-starter-alibaba-nacos-config`；`spring.cloud.nacos.discovery` 与
+  `spring.cloud.nacos.config` 均指向 `vidora` 命名空间。Dubbo 注册中心复用同一命名空间，
+  靠 `register-mode: interface`（`providers:*` 服务名）与 Spring Cloud 的 HTTP 实例隔离。
+- 下文关于「配置中心暂未接入」「依赖必须一起删」的段落是**历史阶段记录**，仅作踩坑参考，不再描述当前状态。
 - **为什么依赖必须一起删，而不是留着不用**：SCA 2025.1.0.0 的 `NacosConfigDataMissingEnvironmentPostProcessor`
   （其 `getPrefix()` 返回 `nacos:`）只要发现该 starter 在 classpath 上、而 `spring.config.import` 里又没有 `nacos:` 条目，
   就让服务**启动直接失败**。所以「删掉 import 但留着依赖」是个会让 9 个服务全起不来的陷阱。
@@ -215,7 +220,6 @@ org.tiglor.{module}.{service}/
 | --- | --- | --- | --- |
 | 调用契约（interface + DTO） | **被调用方**拥有并发布 | `vidora-api/vidora-api-{服务名}` | `vidora-api-system`：HTTP 侧 `UserApi` + `RemoteUserDTO`；RPC 侧 `RemoteUserApi` / `RemoteClientApi` + `Remote*DTO` |
 | 调用实现（传输层） | 调用方 | 各服务 `client/` 包（Feign）／直接 `@DubboReference`（RPC） | Feign 1 条（`vidora-video` → system）；Dubbo 1 条（`vidora-auth` → system） |
-| 第三方适配（防腐层） | 平台外部系统 | `vidora-integration` | 模块已立边界，尚无真实调用方 |
 
 - **客户端访问后端**：统一进入 `gateway-service`，由 Spring Cloud Gateway 按 `/api/*` 路径路由到目标服务。
 - **服务发现**：使用 Nacos Discovery；网关里的 `lb://auth-service`、`lb://system-service` 等逻辑服务名由 Spring Cloud LoadBalancer 解析为实例地址。
@@ -389,7 +393,7 @@ RPC 契约有三条硬约束，都是踩过或推演过才定下的：
 - `UserContext`（ThreadLocal）供业务代码直接取当前 userId / 角色 / 权限。
 - 示例：`POST /api/videos/upload` 标注 `@PreAuthorize("hasAuthority('video:upload')")`。
 
-> 注：`../vidora-common/common-core` 只引入 `spring-security-core`（纯 API，无自动配置），
+> 注：`../vidora-common/vidora-common-core` 只引入 `spring-security-core`（纯 API，无自动配置），
 > 因此 WebFlux 网关不受影响；自动配置的 starter 只加在业务服务。
 
 ### 7.5 系统管理接口（system-service）

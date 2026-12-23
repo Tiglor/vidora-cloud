@@ -113,7 +113,7 @@ grep -hoE "^\(([0-9]+)," SQL/vidora_cloud.sql | tr -d '(,' | sort -n | tail -3
 public ApiResult<Page<Xxx>> page(...) { return ApiResult.ok(service.page(...)); }
 ```
 
-启动类链路上的前提（已就位，改动时别破坏）：各服务 `config/SecurityConfig.java` 上有 `@EnableWebSecurity @EnableMethodSecurity`，`HeaderAuthenticationFilter` 把网关注入的 `X-User-Roles` / `X-User-Permissions`（常量在 `common-core/.../security/SecurityHeaders.java`）还原成 GrantedAuthority。`AccessDeniedException` 已由 `GlobalExceptionHandler` 映射成 403，不要自己 catch。
+启动类链路上的前提（已就位，改动时别破坏）：各服务 `config/SecurityConfig.java` 上有 `@EnableWebSecurity @EnableMethodSecurity`，`HeaderAuthenticationFilter` 把网关注入的 `X-User-Roles` / `X-User-Permissions`（常量在 `vidora-common-core/.../security/SecurityHeaders.java`）还原成 GrantedAuthority。`AccessDeniedException` 已由 `GlobalExceptionHandler` 映射成 403，不要自己 catch。
 
 注意根 pom 的前提：maven-compiler-plugin 必须 `<parameters>true</parameters>`，否则 SpEL 参数名解析失败。
 

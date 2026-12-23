@@ -15,32 +15,30 @@
 | 后端运行时 | JDK | **25 LTS**（25.0.4.1） | BellSoft JDK 25 |
 | 后端框架 | Spring Boot | **4.0.7** | Spring Framework 7.0 |
 | 微服务体系 | Spring Cloud Alibaba | **2025.1.0.0** | 底层 Spring Cloud 2025.1.3（Oakwood），对应 Boot 4.0.x |
-| 注册中心（配置中心暂未接入） | Nacos client | **3.2.4** | SCA 默认 3.1.1，已在父 POM 显式覆盖（全家桶 5 构件钉死） |
+| 注册中心 + 配置中心 | Nacos client | **3.2.4** | 服务地址 `192.168.1.58:8848`，独立命名空间 `vidora`（`d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe`），账号 `nacos/nacos`；SCA 默认 3.1.1，已在父 POM 显式覆盖（全家桶 5 构件钉死） |
 | ORM | MyBatis-Plus | **3.5.17** + `mybatis-plus-jsqlparser` + `mybatis-spring 4.0.0` | Boot 4 需 mybatis-spring 4.x；版本一律以根 `pom.xml` 为准 |
 | 接口文档 | SpringDoc OpenAPI + therapi-runtime-javadoc | **3.1.0** + **0.15.0** | Boot 4 对应 springdoc 3.x；接口说明**只写 Javadoc、不贴 `@Tag`/`@Operation`**，由 scribe 注解处理器在编译期把注释烘进 `target/classes/**/*__Javadoc.json`，springdoc 运行期读出来填进 `/v3/api-docs`（约定见 `.code/coding-standards.md` 3.1） |
 | 对象存储 | MinIO / 本地磁盘 | SDK **8.5.17** | 视频文件上传/存储，可切换 |
 | 多媒体处理 | FFmpeg（ffmpeg + ffprobe） | 本机 CLI 依赖 | 仅 `vidora-modules/vidora-video` 转码/探测时需要，见下文「FFmpeg 前置依赖」 |
-| 数据库 | MySQL | 8.0 | 单库 `vidora_cloud`，内部按业务功能分 8 节；边界靠表名前缀与服务间调用守，不再做库级隔离 |
+| 数据库 | PostgreSQL | 15.12 | 56 服务器 Docker：`192.168.1.56:5432`，`postgres/lims@postgresSQL2027`，单库 `vidora_cloud`（内部按业务功能分 8 节）；Redis `192.168.1.56:6378` db3（密码 `lims@2026nw`） |
 | 缓存 | Redis | 7 | |
 | 消息队列 | RocketMQ | 引擎 **5.3.2** / 集成库 2.3.4（暂未启用） | starter 版本号 ≠ 引擎版本号，详见 `.code/ARCHITECTURE.md` 6.4 |
 | 分布式锁 | Redisson | **4.7.0**（原生 jar，不用 starter） | `common-redis` 引 `org.redisson:redisson`，`RedissonConfig` 手动产 `RedissonClient`；starter 会把 `LettuceConnectionFactory` 换成 `RedissonConnectionFactory`，动的就是现有 `@Cacheable`。recommend 的 feed 刷新已在用 |
 | 服务间调用契约 | `vidora-api-{服务名}` | 本仓库内部 jar | interface + DTO 由**被调用方**拥有并发布，契约保持传输层中立 |
 | 服务间同步调用 | Spring Cloud OpenFeign + **Dubbo 3** | Feign 由 Spring Cloud 2025.1 BOM 管理；Dubbo **3.3.6**（逐构件钉版本，不用 dubbo-bom） | Feign 走 `vidora-api-*` 的 HTTP 契约；Dubbo 走同一模块里的 `Remote*Api` 内部契约。当前唯一 Dubbo 链路是 auth-service → system-service 取用户与客户端，判据见 `.code/ARCHITECTURE.md` 6.2.1 |
-| 第三方对接 | `vidora-integration`（防腐层） | 预留边界 | 云转码 / 内容安全 / 短信 / 支付等外部客户端将来落在这里 |
 
 ## 目录结构
 
 ```
-vidora-cloud/（云端服务，共 19 个模块 = 4 个聚合 pom + 9 个可运行服务 + 6 个库）
+vidora-cloud/（云端服务，共 18 个模块 = 4 个聚合 pom + 9 个可运行服务 + 5 个库）
 ├── pom.xml                          # 根工程与统一依赖管理（版本全在这里钉，子模块不写版本号）
 ├── vidora-common/                   # 公共库聚合
-│   ├── common-core/                 # 统一响应/异常/BaseEntity/JWT/安全头透传/logback-base.xml
-│   ├── common-redis/                # Spring Cache 装配 + CacheNames 常量表 + RedissonClient（锁）
-│   ├── common-log/                  # @OperLog 审计切面 + 分级滚动日志 + FileLogSink/RemoteLogSink
-│   └── common-test/                 # MyBatis-Plus 单测支撑（放 main 源码，各模块以 test scope 引）
+│   ├── vidora-common-core/                 # 统一响应/异常/BaseEntity/JWT/安全头透传/logback-base.xml
+│   ├── vidora-common-redis/                # Spring Cache 装配 + CacheNames 常量表 + RedissonClient（锁）
+│   ├── vidora-common-log/                  # @OperLog 审计切面 + 分级滚动日志 + FileLogSink/RemoteLogSink
+│   └── vidora-common-test/                 # MyBatis-Plus 单测支撑（放 main 源码，各模块以 test scope 引）
 ├── vidora-api/                      # ★ 服务间调用契约聚合：契约由**被调用方**拥有并发布
 │   └── vidora-api-system/           # system-service 的契约：HTTP 侧 UserApi + RemoteUserDTO，RPC 侧 RemoteUserApi / RemoteClientApi + Remote*DTO
-├── vidora-integration/              # ★ 第三方适配层（防腐层）：外部系统的客户端落这里
 ├── vidora-gateway/                  # 网关 8080（路由 + JWT 鉴权 + 权限头透传），WebFlux
 ├── vidora-auth/                     # 登录/注册/JWT 签发 + 用户自助偏好 8101；**不连库**，用户与客户端走 Dubbo 向 system 取
 ├── vidora-modules/                  # 业务服务聚合
@@ -57,7 +55,7 @@ vidora-cloud/（云端服务，共 19 个模块 = 4 个聚合 pom + 9 个可运�
 ```
 
 > 每个可运行模块目录（vidora-gateway、vidora-auth、vidora-system、vidora-video、vidora-content、vidora-interact、vidora-message、vidora-search、vidora-recommend）下各有一份**一一对应**的 `Dockerfile`；
-> `vidora-common/*`、`vidora-api/*`、`vidora-integration` 都是库，只出 jar 不单独打包运行。
+> `vidora-common/*`、`vidora-api/*` 都是库，只出 jar 不单独打包运行。
 
 ## 服务间调用分层
 
@@ -67,7 +65,6 @@ vidora-cloud/（云端服务，共 19 个模块 = 4 个聚合 pom + 9 个可运�
 |------|--------|------|
 | 服务 A 同步调服务 B（HTTP） | 契约 `vidora-api/vidora-api-{B}`，调用实现留在 A 的 `client/` 包 | `UserApi` + `RemoteUserDTO` ← `vidora-video` 的 `SystemUserClient extends UserApi` |
 | 服务 A 同步调服务 B（内部 RPC） | 同一个 `vidora-api-{B}` 里的 `Remote*Api` + `Remote*DTO`，provider 侧 `@DubboService`、消费侧 `@DubboReference` | `RemoteUserApi` / `RemoteClientApi` ← `vidora-auth` 的 `AuthServiceImpl`、`ProfileServiceImpl`；provider 在 `vidora-system` 的 `dubbo/` 包 |
-| 对接平台外部系统 | `vidora-integration`（防腐层），OpenFeign 留在这条线上 | 模块边界已立，尚无真实调用方（第一个该入驻的是内容安全或云转码） |
 | 不要求立即返回 | RocketMQ 事件，见 `.code/ARCHITECTURE.md` 6.4 / 8.2 | 转码任务已接（`vidora-transcode-task`，默认 `enabled=false`） |
 
 三条规则：
@@ -97,7 +94,7 @@ D:\Java\otherJDK\bellsoft-jdk25.0.4.1+1-windows-amd64\   ← 外层（不是 JDK
 
 `JAVA_HOME` 必须指向**内层** `jdk-25.0.4.1`，若只指到外层目录，Maven 会报 `无效的目标发行版: 25`。
 
-### 完整编译（19 个模块）
+### 完整编译（18 个模块）
 
 ```powershell
 $env:JAVA_HOME = 'D:\Java\otherJDK\bellsoft-jdk25.0.4.1+1-windows-amd64\jdk-25.0.4.1'
@@ -243,7 +240,7 @@ npm run build      # 产出 dist/，可交给 nginx 托管
 
 ## Docker 部署（每个微服务一一对应）
 
-后端 9 个可运行服务各有一份**一一对应**的 `Dockerfile`（基础镜像 `eclipse-temurin:25-jdk`），`vidora-common/common-core` 是库不单独打包。统一用 `deploy/docker-compose.yml` 编排。
+后端 9 个可运行服务各有一份**一一对应**的 `Dockerfile`（基础镜像 `eclipse-temurin:25-jdk`），`vidora-common/vidora-common-core` 是库不单独打包。统一用 `deploy/docker-compose.yml` 编排。
 
 ### 服务与 Dockerfile 对应关系
 | 服务目录 | Dockerfile | 容器内端口 | 说明 |
@@ -258,7 +255,7 @@ npm run build      # 产出 dist/，可交给 nginx 托管
 | `vidora-modules/vidora-search/` | `Dockerfile` | 8106 | 搜索 |
 | `vidora-modules/vidora-recommend/` | `Dockerfile` | 8107 | 推荐 |
 
-`deploy/` 还编排了基础设施：**MySQL 8 / Redis 7 / Nacos 3.2.4 / MinIO**，以及 **nginx 反代**（把 80 端口转发到网关 8080，并提供前端静态托管示例）。
+`deploy/` 只编排 **MinIO / Sentinel / RocketMQ**，PostgreSQL 15 / Redis 7 / Nacos 3.2.4 走外部服务器（56 / 58），另附 **nginx 反代**（把 80 端口转发到网关 8080，并提供前端静态托管示例）。
 
 ### 构建与启动
 
@@ -301,7 +298,6 @@ docker compose ps
 - [ ] 独立转码集群 / 云 MPS（当前 ffmpeg 跑在 video-service 进程内）
 - [ ] BFF 聚合层：feed 列表服务端补作者 + 计数 + 分类。Dubbo 已落地但只有 auth→system 一跳，**多跳收益要等这层才真正显现**，判据见 `.code/ARCHITECTURE.md` 6.2.1
 - [ ] 前端契约的机械校验：三端类型仍是各自手抄的副本，后端改名不会让三端编译报错。曾落地过「离线快照 + openapi-typescript 生成」，2026-10-06 撤掉——快照靠人重跑脚本刷新，忘跑时「类型检查通过」证明的是旧契约，比没有门禁更误导。可靠的形态是服务起得来的 `/v3/api-docs` 直接对接，或三端转 TS 后共享契约包，见「接口文档与三端契约」
-- [ ] 第三方对接落地：`vidora-integration` 目前只有边界，第一个客户应是内容安全审核
 - [x] Redisson 分布式锁：`common-redis` 引原生 jar + `RedissonConfig` 产 `RedissonClient`，recommend 的 feed 刷新按「用户 + 场景」加锁（12.1）。interact 的计数仍是数据库原子自增，不需要锁
 - [ ] Elasticsearch 全文检索（search-service 当前是 DB  LIKE + 联想词表）
 - [ ] Sentinel 限流规则（流控/熔断，依赖已引入但无规则）

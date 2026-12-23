@@ -52,7 +52,6 @@ vidora 是视频播放平台，四个工程：
 | 要加的东西 | 落在哪 | 判据 |
 | --- | --- | --- |
 | A 同步调 B 的接口与 DTO | 契约进 `vidora-api/vidora-api-B`（**B 拥有**），A 只在 `client/` 写 Feign 实现 | 对端与本仓库同一次发布 → 内部契约 |
-| 对接平台外部系统（云转码、内容安全、短信、支付、CDN） | `vidora-integration`，OpenFeign 留在这条线上 | 对端在平台之外 → 必须在本层把外部模型转成内部模型，别让外部 DTO 漏进业务服务 |
 | 不要求立即返回的跨服务动作 | RocketMQ 事件，不要新开一条同步调用 | 见 `ARCHITECTURE.md` 6.2.1 / 6.4 |
 
 「响应慢，要不要换 Dubbo」不是一个需求，是一个结论：先说清**哪一次请求跨了几次服务**，再按 6.2.1 的触发条件判断。当前全仓只有 1 条业务同步调用（`VideoController.owner`），首屏 / 详情 / 评论 / 搜索都在自己库里出，Dubbo 没有可优化的链路——真要做的是服务端聚合（BFF），那是跨端契约变更，得先拍板。
@@ -123,7 +122,7 @@ vidora 是视频播放平台，四个工程：
 | 方法、路径、参数名、返回类型 | 各服务 `{service}/controller/*Controller.java` |
 | 请求体字段与校验文案 | `{service}/dto/XxxRequest.java`（jakarta validation 注解 + message） |
 | 响应字段与可空性 | entity（`{service}/entity/`；RBAC 那几张 `sys_*` 在 `vidora-modules/vidora-system/.../system/entity/`）+ `vo/` |
-| 外壳与错误码 | `common-core/.../ApiResult.java`、`ResultCode.java`、`GlobalExceptionHandler.java` |
+| 外壳与错误码 | `vidora-common-core/.../ApiResult.java`、`ResultCode.java`、`GlobalExceptionHandler.java` |
 | 谁能调 | `GatewayAuthFilter`（匿名白名单 + `ADMIN_PATH_PREFIXES`）+ `@PreAuthorize` + `SQL/vidora_cloud.sql` 第 1 节的 `sys_menu.permission_code` 种子 |
 | 字段取值语义 | `SQL/vidora_cloud.sql` 的列注释（枚举档位以此为准） |
 
@@ -131,7 +130,7 @@ vidora 是视频播放平台，四个工程：
 
 ### 已知不可依赖的部分
 
-- `common-core/.../PageResult.java`：**零引用**，实际分页出口是 MP 的 `Page<T>`。给前端讲契约时报 `Page` 的形状。
+- `vidora-common-core/.../PageResult.java`：**零引用**，实际分页出口是 MP 的 `Page<T>`。给前端讲契约时报 `Page` 的形状。
 - `ARCHITECTURE.md` 技术栈表写 MyBatis-Plus 3.5.14，根 `pom.xml` 是 3.5.17。以 pom 为准。
 - 匿名可达清单会随需求变动，**用到时现场读 `GatewayAuthFilter.java`**，不要引用本文档或历史对话里的列表。注意判定顺序：匿名浏览白名单最先判（命中即放行、不解析 token），`ADMIN_PATH_PREFIXES` 的 clientKey 校验在 token 校验之后 —— 同一个路径可能有相反命运（`/api/search/suggests` 同时出现在两张名单上：游客放行、带普通用户 token 反而 403）。
 

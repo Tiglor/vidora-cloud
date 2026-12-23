@@ -20,15 +20,28 @@ public interface AlgoConfigMapper extends BaseMapper<AlgoConfig> {
      * 不应该顺手把它重新启用。启停只能走 {@code PUT /algo-configs/{id}/status}。
      * </p>
      * <p>
-     * <b>返回值不是行数</b>：插入返回 1、更新返回 2、命中但值没变返回 0。
+     * <b>返回值不是行数</b>：PostgreSQL 对 {@code ON CONFLICT DO UPDATE} 插入与更新都返回 1。
      * </p>
      */
     @Insert("""
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO recommend_algo_config (scene, algo_type, config_key, config_value, description)
             VALUES (#{scene}, #{algoType}, #{configKey}, #{configValue}, #{description})
             ON DUPLICATE KEY UPDATE
                 config_value = VALUES(config_value),
                 description  = VALUES(description)
+            </when>
+            <otherwise>
+            INSERT INTO recommend_algo_config (scene, algo_type, config_key, config_value, description)
+            VALUES (#{scene}, #{algoType}, #{configKey}, #{configValue}, #{description})
+            ON CONFLICT (scene, algo_type, config_key) DO UPDATE SET
+                config_value = EXCLUDED.config_value,
+                description  = EXCLUDED.description
+            </otherwise>
+            </choose>
+            </script>
             """)
     int upsert(@Param("scene") String scene,
                @Param("algoType") String algoType,

@@ -63,7 +63,7 @@ public class RecommendResult implements Serializable {
     /** 是否点击：0-未点击 1-已点击 */
     private Integer isClicked;
 
-    /** 第一次入池的时刻。批量重算的 {@code INSERT ... ON DUPLICATE KEY UPDATE} 列清单里没有这一列（由 DDL 的 {@code DEFAULT CURRENT_TIMESTAMP} 给），更新分支也只刷 score 与 algo_type，所以复用旧行时它不被改写 */
+    /** 第一次入池的时刻。批量重算的 {@code INSERT ... ON CONFLICT DO UPDATE} 列清单里没有这一列（由 DDL 的 {@code DEFAULT CURRENT_TIMESTAMP} 给），更新分支也只刷 score 与 algo_type，所以复用旧行时它不被改写 */
     @TableField(fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 }

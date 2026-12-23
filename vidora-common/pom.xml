@@ -15,9 +15,9 @@
     <packaging>pom</packaging>
 
     <modules>
-        <module>common-core</module>
-        <module>common-redis</module>
-        <module>common-log</module>
-        <module>common-test</module>
+        <module>vidora-common-core</module>
+        <module>vidora-common-redis</module>
+        <module>vidora-common-log</module>
+        <module>vidora-common-test</module>
     </modules>
 </project>

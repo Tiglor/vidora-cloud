@@ -17,16 +17,29 @@ public interface PushDeviceMapper extends BaseMapper<PushDevice> {
      * 而 {@code uk_user_device} 决定了一个通道只能有一行，所以这里必须是 upsert 而不是 insert。
      * </p>
      * <p>
-     * <b>返回值不是行数</b>：MySQL 对 {@code ON DUPLICATE KEY UPDATE} 的约定是
-     * 插入返回 1、更新返回 2、命中但值没变返回 0。调用方不要拿它判断成功与否。
+     * <b>返回值不是行数</b>：PostgreSQL 对 {@code ON CONFLICT DO UPDATE} 插入与更新都返回 1，
+     * 调用方不要拿它判断成功与否。
      * </p>
      */
     @Insert("""
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO message_push_device (user_id, device_type, push_token, vendor, status)
             VALUES (#{userId}, #{deviceType}, #{pushToken}, #{vendor}, 1)
             ON DUPLICATE KEY UPDATE
                 push_token = VALUES(push_token),
                 status = 1
+            </when>
+            <otherwise>
+            INSERT INTO message_push_device (user_id, device_type, push_token, vendor, status)
+            VALUES (#{userId}, #{deviceType}, #{pushToken}, #{vendor}, 1)
+            ON CONFLICT (user_id, device_type, vendor) DO UPDATE SET
+                push_token = EXCLUDED.push_token,
+                status = 1
+            </otherwise>
+            </choose>
+            </script>
             """)
     int upsert(@Param("userId") Long userId,
                @Param("deviceType") String deviceType,

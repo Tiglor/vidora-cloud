@@ -45,7 +45,7 @@ public class Xxx extends BaseEntity {       // 表有 is_deleted 才继承
 
 两种写法二选一，并在类注释写明理由（参考 `Category` 的注释：表上没有 `is_deleted`，下架靠 `status`，所以不继承 `BaseEntity`）：
 
-- `extends BaseEntity`（`common-core/.../BaseEntity.java` 已给 `id` + 两个 fill 字段 + `@TableLogic`），类上加 `@EqualsAndHashCode(callSuper = true)`。例：`vidora-modules/vidora-system/.../system/entity/User.java`。
+- `extends BaseEntity`（`vidora-common-core/.../BaseEntity.java` 已给 `id` + 两个 fill 字段 + `@TableLogic`），类上加 `@EqualsAndHashCode(callSuper = true)`。例：`vidora-modules/vidora-system/.../system/entity/User.java`。
 - 自己声明 `@TableId(type = IdType.AUTO)` + `@TableField(fill = FieldFill.INSERT/INSERT_UPDATE)` 的 create/updateTime。
 
 敏感列加 `@JsonProperty(access = JsonProperty.Access.WRITE_ONLY)`。
@@ -104,7 +104,7 @@ import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;
 - 分页上限在 service 层夹（`MAX_PAGE_SIZE = 100`），别信前端传的 size。
 - 排序补一个兜底键（`orderByAsc(getSortOrder).orderByAsc(getId)`），否则同序值翻页会抖。
 - 「不存在」→ `throw new BizException(ResultCode.NOT_FOUND, ...)`，**不是返回 null**。
-- 需要缓存就在读方法 `@Cacheable(cacheNames = CacheNames.XXX, key = "'...'")`，写入侧 `@CacheEvict(allEntries = true)`；缓存名先在 `common-redis/.../CacheNames.java` 加常量。同类内部自调用不走代理，`@Cacheable` 会静默失效。
+- 需要缓存就在读方法 `@Cacheable(cacheNames = CacheNames.XXX, key = "'...'")`，写入侧 `@CacheEvict(allEntries = true)`；缓存名先在 `vidora-common-redis/.../CacheNames.java` 加常量。同类内部自调用不走代理，`@Cacheable` 会静默失效。
 
 **验证点**：写完立刻编译 —— 包路径错误只有编译器能抓到。
 
@@ -258,9 +258,9 @@ mvn -o -Dmaven.legacyLocalRepo=true compile      # 改了 gateway 或 common-* �
 4. **把裸实体当入参**。调用方能填 `id` / `createTime`，一次「新增」变成覆写任意行。必须收 Request 对象。
 5. **业务失败返回 200**。要么手动 `ApiResult.error(...)` 要么 catch 住异常 —— 两者都会让监控里全是假成功。抛 `BizException`，让 `GlobalExceptionHandler` 去映射 HTTP 状态。
 6. **「不存在」返回 null**。前端第一个 TypeError 就在这。区分清楚：对象该存在却查不到 → 404；关系本来可以不存在 → 允许 null 但 Javadoc 写明（`SecurityAuditController.findByTarget` 是后者的范本）。
-7. **分页返回 `PageResult`**。`common-core/.../PageResult.java` 零引用，实际契约是 MP 的 `Page`（`records/total/size/current/pages`）。用了 `PageResult` 等于给三端制造新的形状不一致。
+7. **分页返回 `PageResult`**。`vidora-common-core/.../PageResult.java` 零引用，实际契约是 MP 的 `Page`（`records/total/size/current/pages`）。用了 `PageResult` 等于给三端制造新的形状不一致。
 8. **新建 `mapper/Xxx.xml`**。本仓库没有 XML mapper，虽然 yml 配了 `mapper-locations`。自定义 SQL 用 `@Select` 文本块。
 9. **缓存名硬编码字符串**。必须先进 `CacheNames`，跨服务共用一个 Redis，靠缓存名前缀避免键冲突。
-10. **给高频用户流水加 `@OperLog`**。评论、点赞、播放计数是业务流水，量级差两个数量级，混进审计表会把真正要查的淹掉（`common-log/.../annotation/OperLog.java` 类注释就是这条判据）。
+10. **给高频用户流水加 `@OperLog`**。评论、点赞、播放计数是业务流水，量级差两个数量级，混进审计表会把真正要查的淹掉（`vidora-common-log/.../annotation/OperLog.java` 类注释就是这条判据）。
 11. **顺手统一行尾或格式化**。同为服务 pom，`vidora-modules/vidora-system/pom.xml` 是 LF 而 `vidora-auth/pom.xml` 是 CRLF；`SQL/vidora_cloud.sql` 是 LF 而根 `README.md` 是 CRLF。逐文件不同，只改动需要的那几行。
 12. **改了 common-\* 只编下游模块**。公共模块不会自动重编，用 `-am` 或全仓 `compile`。

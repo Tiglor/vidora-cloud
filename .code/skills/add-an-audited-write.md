@@ -2,7 +2,7 @@
 
 适用：某个管理动作需要「出了事能追责到人」—— 删除、授权、审核、改配置、状态流转。
 
-前置阅读：`.code/coding-standards.md` 第 8 节（日志）、`vidora-common/common-log/src/main/java/org/tiglor/common/log/annotation/OperLog.java` 的类注释（判定标准原文在那里）。
+前置阅读：`.code/coding-standards.md` 第 8 节（日志）、`vidora-common/vidora-common-log/src/main/java/org/tiglor/common/log/annotation/OperLog.java` 的类注释（判定标准原文在那里）。
 
 ---
 
@@ -30,7 +30,7 @@
 
 ### 1. 选 BusinessType
 
-`vidora-common/common-log/src/main/java/org/tiglor/common/log/annotation/BusinessType.java`，落库存 int，管理端按值翻译文案。**只列这个项目里真实存在的动作**，不要照抄 RuoYi 的全量枚举，也别新增没人用的值（多出来的值只会变成查询条件里的死选项）。
+`vidora-common/vidora-common-log/src/main/java/org/tiglor/common/log/annotation/BusinessType.java`，落库存 int，管理端按值翻译文案。**只列这个项目里真实存在的动作**，不要照抄 RuoYi 的全量枚举，也别新增没人用的值（多出来的值只会变成查询条件里的死选项）。
 
 | 枚举 | code | 用在 |
 | --- | --- | --- |
@@ -65,7 +65,7 @@ import org.tiglor.common.log.annotation.OperLog;
 - **`saveParam` 默认 true**。入参里有明文凭据时必须置 false —— 登录、改密这类。审计表是给人查的，不该变成密码明文仓库。
 - **`saveResult` 默认 false**。列表接口的返回值能把审计表撑爆；只在确实要留证据出口时开。
 
-脱敏是自动的，但要知道它的边界：`common-log/.../sink/AuditJson.java` 按**键名子串**匹配 `password|passwd|secret|token`（大小写不敏感）把值替换成 `"***"`，值侧兼容字符串与标量。**这是按名字猜，不是白名单字段表** —— 所以新增一个叫 `apiKey` / `privateKey` / `credential` 的凭据字段不会被脱敏，那种接口必须自己 `saveParam = false`。（按名匹配的理由写在注释里：新增 `pushToken`、`clientSecret` 时没人会想起来改审计模块的清单，漏一次的后果是明文口令永久躺在审计表里。）
+脱敏是自动的，但要知道它的边界：`vidora-common-log/.../sink/AuditJson.java` 按**键名子串**匹配 `password|passwd|secret|token`（大小写不敏感）把值替换成 `"***"`，值侧兼容字符串与标量。**这是按名字猜，不是白名单字段表** —— 所以新增一个叫 `apiKey` / `privateKey` / `credential` 的凭据字段不会被脱敏，那种接口必须自己 `saveParam = false`。（按名匹配的理由写在注释里：新增 `pushToken`、`clientSecret` 时没人会想起来改审计模块的清单，漏一次的后果是明文口令永久躺在审计表里。）
 
 ### 3. 确认这个服务已经接了 common-log
 
@@ -79,8 +79,8 @@ grep -n "vidora-common-log" vidora-modules/vidora-{service}/pom.xml
 
 | 前提 | 位置 | 断了会怎样 |
 | --- | --- | --- |
-| AspectJ starter | `common-log/pom.xml` 用的是 **`spring-boot-starter-aspectj`**（Boot 4 改名，老的 `starter-aop` 不存在） | 注解静默无效，无报错 |
-| 自动配置被加载 | `common-log/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | 切面 Bean 不存在 |
+| AspectJ starter | `vidora-common-log/pom.xml` 用的是 **`spring-boot-starter-aspectj`**（Boot 4 改名，老的 `starter-aop` 不存在） | 注解静默无效，无报错 |
+| 自动配置被加载 | `vidora-common-log/src/main/resources/META-INF/spring/org.springframework.boot.autoconfigure.AutoConfiguration.imports` | 切面 Bean 不存在 |
 | 方法是 public 且经代理调用 | `OperLogAspect` 是 `@Around("@annotation(operLog)")` | 同类内部自调用不走代理 → 不记 |
 | 请求上下文存在 | `RequestContextHolder` 取 request（拿不到就只记方法不记 URL/IP） | MQ 消费者、定时任务里打注解会得到残缺记录 |
 | `vidora.log.oper-enabled` 未被关闭 | `CommonLogAutoConfiguration`（matchIfMissing = true，默认开） | 整条链路无声关闭 |

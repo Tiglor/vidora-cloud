@@ -28,7 +28,7 @@ public interface MessageConversationMapper extends BaseMapper<MessageConversatio
      * 先查后插的两条请求会双双撞到 {@code uk_conversation} 上。
      * </p>
      * <p>
-     * {@code unread_count_*} 用 {@code 列 + VALUES(列)} 累加而不是赋绝对值：
+     * {@code unread_count_*} 用 {@code 列 + EXCLUDED.列} 累加而不是赋绝对值：
      * 调用方只知道「这一条要让对方多一个未读」，不知道对方当前累积了多少，
      * 赋绝对值就得先读一次，并发下互相覆盖。收信方是 A 还是 B 由调用方算好，
      * 两个增量里恒有一个是 0。
@@ -40,6 +40,9 @@ public interface MessageConversationMapper extends BaseMapper<MessageConversatio
      * </p>
      */
     @Insert("""
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO message_conversation
                 (user_id_a, user_id_b, last_msg_id, last_msg_time, unread_count_a, unread_count_b)
             VALUES
@@ -49,6 +52,20 @@ public interface MessageConversationMapper extends BaseMapper<MessageConversatio
                 last_msg_time   = GREATEST(COALESCE(last_msg_time, VALUES(last_msg_time)), VALUES(last_msg_time)),
                 unread_count_a  = unread_count_a + VALUES(unread_count_a),
                 unread_count_b  = unread_count_b + VALUES(unread_count_b)
+            </when>
+            <otherwise>
+            INSERT INTO message_conversation
+                (user_id_a, user_id_b, last_msg_id, last_msg_time, unread_count_a, unread_count_b)
+            VALUES
+                (#{userIdA}, #{userIdB}, #{lastMsgId}, #{lastMsgTime}, #{unreadA}, #{unreadB})
+            ON CONFLICT (user_id_a, user_id_b) DO UPDATE SET
+                last_msg_id     = GREATEST(COALESCE(message_conversation.last_msg_id, 0), EXCLUDED.last_msg_id),
+                last_msg_time   = GREATEST(COALESCE(message_conversation.last_msg_time, EXCLUDED.last_msg_time), EXCLUDED.last_msg_time),
+                unread_count_a  = message_conversation.unread_count_a + EXCLUDED.unread_count_a,
+                unread_count_b  = message_conversation.unread_count_b + EXCLUDED.unread_count_b
+            </otherwise>
+            </choose>
+            </script>
             """)
     int touchOnSend(@Param("userIdA") Long userIdA,
                     @Param("userIdB") Long userIdB,
@@ -86,7 +103,7 @@ public interface MessageConversationMapper extends BaseMapper<MessageConversatio
      * 这里可以直接清 0 而不必像 {@link #syncUnreadA} 那样重算：调用方已经在同一个事务里
      * 把 {@code message_record} 里我收到的私信全部标成已读了，实测值必然是 0，
      * 逐段会话去 COUNT 一遍只是把一次批量操作退化成 N 次查询。
-     * {@code > 0} 是为了不产生无谓的写和 binlog。
+     * {@code > 0} 是为了不产生无谓的写和 WAL。
      * </p>
      */
     @Update("""

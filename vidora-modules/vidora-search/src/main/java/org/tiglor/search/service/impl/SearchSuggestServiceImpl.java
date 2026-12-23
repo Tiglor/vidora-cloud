@@ -172,7 +172,7 @@ public class SearchSuggestServiceImpl extends ServiceImpl<SearchSuggestMapper, S
             row.setSource(SuggestSource.MINED.getCode());
             rows.add(row);
         }
-        // 不包事务：INSERT IGNORE 已经让重复行变成跳过，中途失败重跑一次不会多出东西
+        // 不包事务：ON CONFLICT DO NOTHING 已经让重复行变成跳过，中途失败重跑一次不会多出东西
         return baseMapper.batchInsertIgnore(rows);
     }
 

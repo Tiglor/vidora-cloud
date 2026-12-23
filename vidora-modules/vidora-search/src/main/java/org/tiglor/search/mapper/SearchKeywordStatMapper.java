@@ -16,23 +16,36 @@ public interface SearchKeywordStatMapper extends BaseMapper<SearchKeywordStat> {
     /**
      * 记一次搜索并维护当天的平均结果数，命中 {@code uk_keyword_date}。
      * <p>
-     * <b>两个赋值的顺序不能换。</b>MySQL 的 {@code UPDATE} 子句从左往右求值，
-     * 后面的赋值能看到前面已经改过的列。这里 {@code result_count} 必须先算，
-     * 用的还是「旧的」 {@code search_count}；等它算完 {@code search_count} 才加一。
-     * 写成先加一再算平均，分母就多加了一次，均值会越来越偏小。
+     * {@code ON CONFLICT DO UPDATE} 中右侧表达式看到的都是更新前的旧行值，
+     * 所以 {@code result_count} 用旧 {@code search_count} 计算增量平均，
+     * 不受 {@code search_count = search_count + 1} 的赋值顺序影响。
      * </p>
      * <p>
      * 增量平均 {@code (旧均值 × 旧次数 + 本次结果数) / (旧次数 + 1)}，
-     * 这样不必把当天所有单次结果数都存下来。{@code DIV} 是整数除法，直接截断小数——
-     * 用 {@code /} 会得到 DECIMAL 再按列类型舍入，行为随 SQL 模式变，不如显式截断。
+     * 这样不必把当天所有单次结果数都存下来。操作数都是 BIGINT，PostgreSQL 的 {@code /}
+     * 即整数除法，直接截断小数。
      * </p>
      */
     @Update("""
+            <script>
+            <choose>
+            <when test="_databaseId == 'mysql'">
             INSERT INTO search_keyword_stat (keyword, stat_date, search_count, result_count)
             VALUES (#{keyword}, #{statDate}, 1, #{resultCount})
             ON DUPLICATE KEY UPDATE
                 result_count = (result_count * search_count + #{resultCount}) DIV (search_count + 1),
                 search_count = search_count + 1
+            </when>
+            <otherwise>
+            INSERT INTO search_keyword_stat (keyword, stat_date, search_count, result_count)
+            VALUES (#{keyword}, #{statDate}, 1, #{resultCount})
+            ON CONFLICT (keyword, stat_date) DO UPDATE SET
+                result_count = (search_keyword_stat.result_count * search_keyword_stat.search_count + #{resultCount})
+                               / (search_keyword_stat.search_count + 1),
+                search_count = search_keyword_stat.search_count + 1
+            </otherwise>
+            </choose>
+            </script>
             """)
     int upsertStat(@Param("keyword") String keyword,
                    @Param("statDate") LocalDate statDate,
@@ -43,8 +56,8 @@ public interface SearchKeywordStatMapper extends BaseMapper<SearchKeywordStat> {
      * <p>
      * 用 {@code LEFT JOIN ... IS NULL} 而不是先查两张表再在 Java 里做差集：
      * 差集要在应用侧 holding 住一整天的统计行，而这里是纯 SQL 一步到位。
-     * 两张表都在单库 {@code vidora_cloud} 里、都是 {@code utf8mb4_unicode_ci}，
-     * 连接比较和 {@code uk_keyword} 的唯一性判定用的是同一套大小写不敏感规则。
+     * 两张表都在单库 {@code vidora_cloud} 里，连接比较和 {@code uk_keyword} 的唯一性判定
+     * 都按 PostgreSQL 默认的精确大小写规则。
      * </p>
      */
     @Select("""

@@ -8,7 +8,6 @@
 pom.xml                     # groupId org.tiglor / artifactId vidora-cloud / version 1.0.0-SNAPSHOT
 vidora-common/              # 聚合 POM：common-core / common-log / common-redis / common-test
 vidora-api/                 # 聚合 POM：vidora-api-{服务名}，服务间调用契约（由被调用方拥有）
-vidora-integration/         # 第三方适配层（防腐层）：平台外部系统的客户端与模型转换
 vidora-gateway/             # gateway-service (8080)，WebFlux
 vidora-auth/                # auth-service   (8101)，**不连库**：没有 mybatis-plus starter 也没有 mysql 驱动
 vidora-modules/             # 聚合 POM，7 个业务服务
@@ -17,7 +16,7 @@ vidora-modules/             # 聚合 POM，7 个业务服务
   vidora-system/    (8108)  # RBAC 实体与 Mapper 的唯一归属，兼 Dubbo provider (20880)
 ```
 
-Java 包根是 `org.tiglor.{service}`（`vidora-common/*` 下是 `org.tiglor.common.{core,log,redis,test}`，`vidora-api-*` 下是 `org.tiglor.api.{服务名}`、契约 DTO 固定放 `.dto` 子包，`vidora-integration` 下是 `org.tiglor.integration.{provider}`）。**这是既有名字，不要改成 `com.vidora` 或 `org.vidora`**；改包名会同时打断 `@SpringBootApplication(scanBasePackages = "org.tiglor")`（见每个服务的启动类）、各 `MybatisPlusConfig` 的 `@MapperScan("org.tiglor.xxx.mapper")` 和 Nacos 上的服务身份。
+Java 包根是 `org.tiglor.{service}`（`vidora-common/*` 下是 `org.tiglor.common.{core,log,redis,test}`，`vidora-api-*` 下是 `org.tiglor.api.{服务名}`、契约 DTO 固定放 `.dto` 子包）。**这是既有名字，不要改成 `com.vidora` 或 `org.vidora`**；改包名会同时打断 `@SpringBootApplication(scanBasePackages = "org.tiglor")`（见每个服务的启动类）、各 `MybatisPlusConfig` 的 `@MapperScan("org.tiglor.xxx.mapper")` 和 Nacos 上的服务身份。
 
 调用契约的硬规则（落地形态见 `ARCHITECTURE.md` 6.2.1 / 6.2.2）：
 
@@ -111,7 +110,7 @@ public class CategoryController {
 - **URL 不带 `/api` 前缀**。`/api` 是网关的事，靠路由的 `Path=/api/categories/**` + `StripPrefix=1` 剥掉。Controller 上写 `/api/categories` 会变成 `/api/api/categories`。
 - 只做四件事：绑定参数、标注权限、转调 service、包装 `ApiResult`。**不写业务分支，不碰 Mapper，不加 `@Transactional`。**
 - 注入自己的 service 用 `@RequiredArgsConstructor` + final 字段；需要原始请求信息时才显式声明 `HttpServletRequest` 形参（`AuthController.login` 就是这么把 request 传给 `LoginAuditor` 取 IP/UA 的）。
-- 取当前用户走 `UserContext.getUserId()`（`common-core/.../security/UserContext.java`，ThreadLocal，由 `HeaderAuthenticationFilter` 填充），不要把 userId 放进请求体让调用方自证身份。
+- 取当前用户走 `UserContext.getUserId()`（`vidora-common-core/.../security/UserContext.java`，ThreadLocal，由 `HeaderAuthenticationFilter` 填充），不要把 userId 放进请求体让调用方自证身份。
 - 分页参数命名固定 `current` / `size`，都给 `@RequestParam(defaultValue = ...)`：列表页常用 `size` 默认 20，日志查询用 10（`OperLogController`）。上限在 service 层夹（`CategoryServiceImpl.MAX_PAGE_SIZE = 100`，通过 `clampSize`）。
 - 校验入参用 `@Valid @RequestBody`，配合 jakarta validation 注解（见第 5 节的 DTO 例子）。multipart 用 `@RequestPart("file") MultipartFile` 并在 `@PostMapping(consumes = "multipart/form-data")` 上写明（`VideoController.upload`）。
 - 时间范围查询参数用 `@DateTimeFormat(iso = DateTimeFormat.ISO.DATE_TIME) LocalDateTime`（`OperLogController.page`）。
@@ -169,7 +168,7 @@ mvn -o dependency:build-classpath -Dmdep.outputFile=/c/tmp/cp/$(模块名).txt -
   -d /c/tmp .code/tools/FieldProbe.java
 # 编译产物要排在本地仓库那些旧 jar 前面，否则 provider 读到的 BaseEntity 是上个 install 版本，虚报缺描述
 "$JAVA_HOME/bin/java.exe" -Dstdout.encoding=UTF-8 \
-  -cp "C:/tmp;vidora-common/common-core/target/classes;vidora-common/common-log/target/classes;<模块>/target/classes;$(tr -d '\r\n' < /c/tmp/cp/$(模块名).txt)" \
+  -cp "C:/tmp;vidora-common/vidora-common-core/target/classes;vidora-common/vidora-common-log/target/classes;<模块>/target/classes;$(tr -d '\r\n' < /c/tmp/cp/$(模块名).txt)" \
   FieldProbe org.tiglor.xxx.dto.XxxRequest org.tiglor.xxx.entity.Xxx
 ```
 
@@ -208,7 +207,7 @@ mvn -o dependency:build-classpath -Dmdep.outputFile=/c/tmp/cp/$(模块名).txt -
 
 Entity 两种写法，按表决定，不要混：
 
-- 表有 `create_time/update_time/is_deleted` → `extends BaseEntity`（`common-core/.../BaseEntity.java`：`@TableId(type=IdType.AUTO)` + `@TableField(fill=...)` + `@TableLogic`），类上 `@Data @EqualsAndHashCode(callSuper = true) @TableName("xxx")`。例：`vidora-modules/vidora-system/.../system/entity/User.java`。
+- 表有 `create_time/update_time/is_deleted` → `extends BaseEntity`（`vidora-common-core/.../BaseEntity.java`：`@TableId(type=IdType.AUTO)` + `@TableField(fill=...)` + `@TableLogic`），类上 `@Data @EqualsAndHashCode(callSuper = true) @TableName("xxx")`。例：`vidora-modules/vidora-system/.../system/entity/User.java`。
 - 表没有 `is_deleted`（如 `content_category` 靠 `status` 下架）→ 自己声明 `@TableId` + 两个 fill 字段，**不继承 BaseEntity**，并在类注释里写明为什么不继承。例：`content/entity/Category.java`。这 19 个实体重复声明 id／时间字段不是没收拾干净的重复代码，别顺手合并进 `BaseEntity`：各服务 yml 的 `mybatis-plus.global-config.db-config.logic-delete-field: isDeleted` 是**按属性名**生效的，实体一旦带上 `isDeleted`，MyBatis-Plus 就在每条查询后追加 `is_deleted = 0`，无此列的表立刻 SQL 报错（`Unknown column 'is_deleted' in 'where clause'`）。
 
 敏感列永远 `@JsonProperty(access = JsonProperty.Access.WRITE_ONLY)`（`User.passwordHash`）——只允许写入、不随响应输出，防 BCrypt 哈希外泄。
@@ -223,7 +222,7 @@ Entity 两种写法，按表决定，不要混：
 
 分页直接用 MyBatis-Plus 的 `Page<T>` 作为 `data`（`com.baomidou.mybatisplus.extension.plugins.pagination.Page`），前端拿到 `{ records, total, size, current, pages }`。
 
-注意：`common-core/.../PageResult.java` 存在但**全仓零引用**（除自身定义处无任何 import）。新代码沿用 `Page<T>`，**不要引入 `PageResult`，也不要为了「统一」去把现有 16 个 `ApiResult<Page<...>>` 改掉**。
+注意：`vidora-common-core/.../PageResult.java` 存在但**全仓零引用**（除自身定义处无任何 import）。新代码沿用 `Page<T>`，**不要引入 `PageResult`，也不要为了「统一」去把现有 16 个 `ApiResult<Page<...>>` 改掉**。
 
 「资源不存在」的正确姿势：`throw new BizException(ResultCode.NOT_FOUND, "分类不存在：" + id)`（HTTP 404）。**不要返回 200 + data:null** —— 这是本轮已被修掉的口径（`CategoryServiceImpl.requireExists`）。少数语义确实是「可能没有」的查询保留 null 并**必须在 Javadoc 写明**，例如 `SecurityAuditController.findByTarget`（「没审过时 data 为 null」）、`VideoController.transcodeTask`。区别在于：前者是「这个对象不该存在」，后者是「关系本来可以不存在」。
 
@@ -252,12 +251,12 @@ Entity 两种写法，按表决定，不要混：
 - **密钥不进代码**：`jwt.secret`、Redis/MySQL 口令、`VIDORA_LOG_PATH` 都由环境变量注入；`deploy/.env` 已 gitignore，只提交 `.env.example`。
 - MyBatis-Plus 段是九份一致的样板：`map-underscore-to-camel-case: true`、`logic-delete-field: isDeleted`（0/1）、`mapper-locations: classpath*:/mapper/*.xml`。
 - **dev profile 才打开 SQL 日志**，生产不开。理由写在 content/system 的 yml 尾部注释里：生产把语句连参数打进日志，等于把业务数据多复制一份。日志包名要跟对：普通服务是 `org.tiglor.{service}.mapper`（system-service 的 RBAC Mapper 也在这，没有例外），查审计落库另加 `org.tiglor.common.log.mapper`。
-- 新增自定义配置项：写成 `@ConfigurationProperties` 类（参考 `common-log/.../config/LogProperties.java`，前缀 `vidora.log`，含 `path` / `oper-enabled` / `ingest-enabled` / `ingest-service-id`(默认 `system-service`) / `ingest-path`(默认 `/internal/logs`) / `ingest-token` / 长度上限等），带默认值和注释；不要散 `@Value` 在各处。
+- 新增自定义配置项：写成 `@ConfigurationProperties` 类（参考 `vidora-common-log/.../config/LogProperties.java`，前缀 `vidora.log`，含 `path` / `oper-enabled` / `ingest-enabled` / `ingest-service-id`(默认 `system-service`) / `ingest-path`(默认 `/internal/logs`) / `ingest-token` / 长度上限等），带默认值和注释；不要散 `@Value` 在各处。
 - Nacos 只用于注册发现。要加配置得改这里的 yml，**别指望 Nacos 控制台**。
 
 ## 8. 日志规范
 
-地基：`vidora-common/common-core/src/main/resources/logback/logback-base.xml`，由各服务 `logback-spring.xml` 一行 `<include>` 引入。**要改日志策略改这一份，不要在各服务复制。**（放在 common-core 而不是 common-log 的原因写在文件头注释：网关排掉了 web starter，不能为一个 XML 依赖 common-log。）
+地基：`vidora-common/vidora-common-core/src/main/resources/logback/logback-base.xml`，由各服务 `logback-spring.xml` 一行 `<include>` 引入。**要改日志策略改这一份，不要在各服务复制。**（放在 common-core 而不是 common-log 的原因写在文件头注释：网关排掉了 web starter，不能为一个 XML 依赖 common-log。）
 
 产物固定在 `logs/<spring.application.name>/`（相对进程 cwd）：本地 `mvn -pl ... spring-boot:run` 的 cwd 已由根 pom 里 spring-boot-maven-plugin 的 `workingDirectory` 归一到仓库根，docker 里由 `VIDORA_LOG_PATH=/app/logs` 覆盖，两种跑法落点形态一致：
 
@@ -275,7 +274,7 @@ Entity 两种写法，按表决定，不要混：
 
 - 用 `@Slf4j`，占位符 `{}`，**不要字符串拼接、不要 `System.out.println`**（历史上 9 个服务曾用 MP 的 `StdOutImpl` 打印 SQL，已全部去掉）。
 - 格式自动带 `[服务名 traceId=xxx] [线程]`，消息里不要再重复这些。
-- traceId：下游 servlet 服务由 `common-log/.../trace/TraceIdFilter.java`（`@Order(HIGHEST_PRECEDENCE)`）放入 MDC，键名与响应头常量都在 `common-core/.../support/TraceIds.java`（`HEADER = "X-Trace-Id"`、`MDC_KEY = "traceId"`，注释明确要求与 logback 的 `%X{traceId}` 对齐）。
+- traceId：下游 servlet 服务由 `vidora-common-log/.../trace/TraceIdFilter.java`（`@Order(HIGHEST_PRECEDENCE)`）放入 MDC，键名与响应头常量都在 `vidora-common-core/.../support/TraceIds.java`（`HEADER = "X-Trace-Id"`、`MDC_KEY = "traceId"`，注释明确要求与 logback 的 `%X{traceId}` 对齐）。
 - **网关禁止使用 MDC**：`vidora-gateway/.../filter/TraceIdGlobalFilter.java` 的类注释说明了原因 —— WebFlux 下一个 Netty event-loop 线程交替推进多个请求，线程绑定的 MDC 会串号。网关只透传头，链路号落日志交给下游。同理 `TraceIds` 之所以放 common-core，就是因为响应式的网关依赖不了 common-log。连带后果要知道：**网关 pom 里没有 `vidora-common-log`**（只 include 了 common-core 那份 XML），因此没有 `TraceIdFilter`，`logs/gateway-service/app.log` 里的 `traceId=` 恒为空 —— 跨服务排查要从下游日志或响应头取值，不要以为网关日志能按链路号 grep 到。
 - 网关侧 filter 顺序是有意的：`TraceIdGlobalFilter` order `-100` 早于 `GatewayAuthFilter` order `-1`，这样认证失败的 401 响应头里也带链路号。新加全局 filter 要想清楚插在哪。
 - 错误级别选择：5xx 级用 `log.error` 并带异常对象，4xx/业务失败用 `log.warn`（`GlobalExceptionHandler` 就是这么分的）。旁路失败只 `warn` 一行、可 grep、不刷栈（`RemoteLogSink.post`）。
@@ -319,9 +318,9 @@ Controller 上的类级和方法级 Javadoc 不只是给人看的，它们就是
 
 | 你会习惯性地写 | 本仓库实际要写 | 出处 |
 | --- | --- | --- |
-| `spring-boot-starter-aop` | **`spring-boot-starter-aspectj`** | `vidora-common/common-log/pom.xml`（注释点明 Boot 4 改名） |
+| `spring-boot-starter-aop` | **`spring-boot-starter-aspectj`** | `vidora-common/vidora-common-log/pom.xml`（注释点明 Boot 4 改名） |
 | `import com.baomidou.mybatisplus.extension.service.IService;`<br>`import com.baomidou.mybatisplus.extension.service.impl.ServiceImpl;` | **`import com.baomidou.mybatisplus.spring.service.IService;`**<br>**`import com.baomidou.mybatisplus.spring.service.impl.ServiceImpl;`** | 全仓 41 处一致，例 `content/service/CategoryService.java:4`、`CategoryServiceImpl.java:4` |
-| `import tools.jackson.databind.ObjectMapper;`（Boot 4 容器默认 Jackson 3） | **`import com.fasterxml.jackson.databind.ObjectMapper;`**（Jackson 2） | 全部源码只用 `com.fasterxml`，零处 `tools.jackson`；理由见 `common-log/.../sink/AuditJson.java` 类注释 |
+| `import tools.jackson.databind.ObjectMapper;`（Boot 4 容器默认 Jackson 3） | **`import com.fasterxml.jackson.databind.ObjectMapper;`**（Jackson 2） | 全部源码只用 `com.fasterxml`，零处 `tools.jackson`；理由见 `vidora-common-log/.../sink/AuditJson.java` 类注释 |
 
 其余已在根 pom 注释里固定的约束，改动前先读那段注释：
 
@@ -333,7 +332,7 @@ Controller 上的类级和方法级 Javadoc 不只是给人看的，它们就是
 
 ## 11. 缓存约定
 
-- 缓存名集中在 `vidora-common/common-redis/.../CacheNames.java`，**新增缓存必须先在这里加常量**，因为缓存名同时决定 Redis key 前缀，跨服务共用一个 Redis 实例要靠它避免键冲突。
+- 缓存名集中在 `vidora-common/vidora-common-redis/.../CacheNames.java`，**新增缓存必须先在这里加常量**，因为缓存名同时决定 Redis key 前缀，跨服务共用一个 Redis 实例要靠它避免键冲突。
 - 用法：`@Cacheable(cacheNames = CacheNames.CATEGORY_LIST, key = "'enabled'")`，写入侧 `@CacheEvict(cacheNames = ..., allEntries = true)`。字典类整张列表进单个 key，所以任何增删改都只能整体失效。
 - **同类内部自调用不走代理**，`@Cacheable` 会静默失效 —— 需要缓存就在每个公开入口方法上各自标（`CategoryServiceImpl.tree()` 宁可重写一遍查询也不调 `listEnabled()`，注释解释了这件事）。
 - 覆盖 `save` / `updateById` / `removeById` 来加 `@CacheEvict`，防止别人绕过你写的业务方法直接改库（`CategoryServiceImpl` 尾部三个 override）。

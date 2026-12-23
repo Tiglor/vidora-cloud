@@ -15,9 +15,9 @@
    - 动接口 → `vidora-modules/vidora-content/src/main/java/org/tiglor/content/controller/CategoryController.java`（分层最完整的一套 CRUD）
    - 动业务实现 → 同目录 `service/impl/CategoryServiceImpl.java`（校验、缓存失效、幂等写法都在这里）
    - 动权限/审计 → `vidora-modules/vidora-system/src/main/java/org/tiglor/system/controller/MenuController.java`、`OperLogController.java`
-   - 动鉴权链路 → `vidora-gateway/src/main/java/org/tiglor/gateway/filter/GatewayAuthFilter.java` + `vidora-common/common-core/src/main/java/org/tiglor/common/core/security/HeaderAuthenticationFilter.java`
+   - 动鉴权链路 → `vidora-gateway/src/main/java/org/tiglor/gateway/filter/GatewayAuthFilter.java` + `vidora-common/vidora-common-core/src/main/java/org/tiglor/common/core/security/HeaderAuthenticationFilter.java`
 5. `vidora-gateway/src/main/resources/application.yml` —— **路由的唯一出处**。新接口没有对应 `Path=` 断言就是 404，跟 Controller 写得对不对无关。
-6. 涉及响应结构、异常、日志、traceId 时，读 `vidora-common/common-core/` 与 `vidora-common/common-log/` 的对应类，不要在业务服务里重新实现一遍。
+6. 涉及响应结构、异常、日志、traceId 时，读 `vidora-common/vidora-common-core/` 与 `vidora-common/vidora-common-log/` 的对应类，不要在业务服务里重新实现一遍。
 
 ---
 
@@ -30,7 +30,7 @@
 - **任何关于「当前代码是怎么写的」的断言，必须当场 Read/Grep 确认后再说。** 包括「这个鉴权已经加了」「这个字段叫 heatScore」「这张表有 is_deleted」。
 - 引用代码时给出文件路径（必要时带行号），不要复述大意。
 - 「我记得 / 通常来说 / 一般来说 Spring 都是」这类措辞出现时，等于在说自己没查证，立即停止这种表达。**本仓库大量东西和「一般常识」不同**：包根是 `org.tiglor` 不是 `com.vidora`；分页返回的是 MyBatis-Plus 的 `Page` 而不是自研封装；网关是 WebFlux 且刻意不用 MDC。
-- 数字、枚举值、字段名、路径这四类东西**永远现场查**。举例：`BusinessType` 是 0–9（`common-log/.../annotation/BusinessType.java`）、`sys_oper_log.status` 是 0-失败 1-成功、`transcode_task.status` 是 0-3、`video_info.status` 是 0-4，`content_security_audit.manual_result` 用 **NULL 表示未复核而不是 0**。这些都在 `SQL/` 的列注释里，第一手出处就是那里。
+- 数字、枚举值、字段名、路径这四类东西**永远现场查**。举例：`BusinessType` 是 0–9（`vidora-common-log/.../annotation/BusinessType.java`）、`sys_oper_log.status` 是 0-失败 1-成功、`transcode_task.status` 是 0-3、`video_info.status` 是 0-4，`content_security_audit.manual_result` 用 **NULL 表示未复核而不是 0**。这些都在 `SQL/` 的列注释里，第一手出处就是那里。
 - 三端前端类型文件里的字段名**不算证据**，它们会漂。后端 Controller/DTO/entity 才是定义方。
 
 ---
@@ -57,7 +57,7 @@ mvn -o -Dmaven.legacyLocalRepo=true compile                          # 全仓
 | `-Dmaven.legacyLocalRepo=true` | 本地仓库缺少 `_remote.repositories` 元数据，不加会被判定为「不可用」 |
 | `-pl <模块> -am` | 只编受影响模块及其上游公共模块，反馈最快 |
 
-模块路径写法：`vidora-gateway`、`vidora-auth`、`vidora-common/common-core`、`vidora-modules/vidora-content`（父级 `vidora-common` / `vidora-modules` 是聚合 POM，也可以单独作为 `-pl` 目标）。
+模块路径写法：`vidora-gateway`、`vidora-auth`、`vidora-common/vidora-common-core`、`vidora-modules/vidora-content`（父级 `vidora-common` / `vidora-modules` 是聚合 POM，也可以单独作为 `-pl` 目标）。
 
 改了 `vidora-common/*` 之后，依赖它的服务要用上面的 `-am` 一起编，或者干脆全仓编；只编单个下游服务不会重编公共模块。
 
@@ -68,7 +68,7 @@ mvn -o -Dmaven.legacyLocalRepo=true compile                          # 全仓
 - `find . -path "*/src/test/*" -name "*.java"` 命中 **10 个文件**，集中在 `vidora-interact`(4)、`vidora-message`(3)、`vidora-video`(3) 三个模块的 `service/impl` 与 `mq`；其余 6 个服务连 `src/test` 目录都没有。
 - `spring-boot-starter-test`（test scope）**9 个模块 pom 里都有**，所以给别的服务加测试不缺这个依赖。
 - `vidora-common-test` 只有 `vidora-interact`、`vidora-message` 两个 pom 引了（用它的 7 个测试类都基于 `MpTestSupport`）；`vidora-video` 那 3 个测试类没引，别照抄它的 pom 当模板。
-- `vidora-common/common-test/` 只有一个 `MpTestSupport.java`，而且它位于 **main** 源码目录。
+- `vidora-common/vidora-common-test/` 只有一个 `MpTestSupport.java`，而且它位于 **main** 源码目录。
 - 根 `pom.xml` 的注释明确写了 surefire 必须钉版本（`3.6.0`），否则 JUnit 5 测试会被**静默跳过**。
 
 结论与纪律：
@@ -133,7 +133,7 @@ mvn -o -Dmaven.legacyLocalRepo=true compile                          # 全仓
 除了第四节，以下**代码层面**的改动也要先问：
 
 1. **改鉴权与授权口径**：`GatewayAuthFilter` 的四张名单（`PUBLIC_GET_PATHS` / `PUBLIC_GET_PREFIXES` / `VIDEO_DETAIL_PATH` / `ADMIN_PATH_PREFIXES`）、各服务 `config/SecurityConfig.java` 的 `requestMatchers(...)`、以及任何 `@PreAuthorize` 表达式。前端隐藏按钮不是安全边界，这里才是。
-2. **改响应外壳与异常语义**：`common-core/.../ApiResult.java`、`GlobalExceptionHandler.java`、`ResultCode.java`。九个服务和三端前端都建立在 `{code,message,data}` + 「HTTP 状态码与业务码一致」之上。
+2. **改响应外壳与异常语义**：`vidora-common-core/.../ApiResult.java`、`GlobalExceptionHandler.java`、`ResultCode.java`。九个服务和三端前端都建立在 `{code,message,data}` + 「HTTP 状态码与业务码一致」之上。
 3. **改契约形状**：Controller 方法的返回类型、DTO 字段名、分页参数名（现在是 `current` / `size`）。这是跨端变更，会影响 web / mobile / admin 三个仓库，必须由用户决策何时同步。
 4. **新增第三方依赖或换实现**（哪怕只是换个 HTTP 客户端、加个工具库）。
 5. **动 `common-*` 公共模块**：一处改动放大到九个服务。**动 `vidora-api-*` 契约同理**——接口签名或 DTO 字段一改，provider（`vidora-system` 的 `dubbo/`、`controller/`）与所有 consumer（`vidora-auth`、`vidora-video`）同时受影响，而 RPC 那条路是运行期序列化，编译绿不代表对得上。

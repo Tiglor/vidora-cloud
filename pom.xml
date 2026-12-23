@@ -61,7 +61,7 @@
         <!-- Lombok 需 >=1.18.38 才支持 JDK 25 -->
         <lombok.version>1.18.42</lombok.version>
         <hutool.version>5.8.32</hutool.version>
-        <mysql.version>9.0.0</mysql.version>
+        <postgresql.version>42.7.11</postgresql.version>
         <maven-compiler-plugin.version>3.14.1</maven-compiler-plugin.version>
         <!-- Maven 3.9.6 默认绑定 surefire 2.12.4，跑不了 JUnit 5（测试会被静默跳过），必须显式钉版本 -->
         <maven-surefire-plugin.version>3.6.0</maven-surefire-plugin.version>
@@ -76,7 +76,6 @@
     <modules>
         <module>vidora-common</module>
         <module>vidora-api</module>
-        <module>vidora-integration</module>
         <module>vidora-gateway</module>
         <module>vidora-auth</module>
         <module>vidora-modules</module>
@@ -143,13 +142,6 @@
                 <artifactId>vidora-api-system</artifactId>
                 <version>${project.version}</version>
             </dependency>
-            <!-- 第三方适配层：业务服务在真正需要某个外部调用之前不要引它 -->
-            <dependency>
-                <groupId>org.tiglor</groupId>
-                <artifactId>vidora-integration</artifactId>
-                <version>${project.version}</version>
-            </dependency>
-
             <!-- 工具类 -->
             <dependency>
                 <groupId>org.projectlombok</groupId>
@@ -180,24 +172,11 @@
                 <artifactId>mybatis-spring</artifactId>
                 <version>${mybatis-spring.version}</version>
             </dependency>
-            <!-- MySQL 驱动。
-                 排除 protobuf-java：connector/J 9.0.0 会传递带进 4.26.1，按「最近者优先」盖掉
-                 Dubbo 3.3.6 需要的 3.25.8，而 com.google.protobuf.GeneratedMessageV3 在 protobuf 4.x
-                 已被删除，结果是 system-service 一启动就 NoClassDefFoundError（Dubbo 的
-                 RestSpringScopeModelInitializer 在 FrameworkModel 构造期就会走到那个类）。
-                 protobuf 只服务于 connector/J 的 X DevAPI（mysqlx 协议），本仓库全部走
-                 jdbc:mysql:// 经典协议，用不到它。写在这里而不是各服务 pom，是为了让所有
-                 声明该驱动的模块一次性生效——漏一个就是一次只在运行期暴露的启动失败。 -->
+            <!-- PostgreSQL 驱动（56 服务器 Docker PostgreSQL 15） -->
             <dependency>
-                <groupId>com.mysql</groupId>
-                <artifactId>mysql-connector-j</artifactId>
-                <version>${mysql.version}</version>
-                <exclusions>
-                    <exclusion>
-                        <groupId>com.google.protobuf</groupId>
-                        <artifactId>protobuf-java</artifactId>
-                    </exclusion>
-                </exclusions>
+                <groupId>org.postgresql</groupId>
+                <artifactId>postgresql</artifactId>
+                <version>${postgresql.version}</version>
             </dependency>
 
             <!-- 接口文档 SpringDoc OpenAPI（Boot 4） -->

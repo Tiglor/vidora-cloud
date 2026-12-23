@@ -30,7 +30,7 @@ public class HotSearchServiceImpl extends ServiceImpl<HotSearchMapper, HotSearch
     private static final int STATUS_ONLINE = 1;
 
     @Override
-    // 命中 idx_rank_date(rank_date, rank)
+    // 命中 idx_rank_date(rank_date, hot_rank)
     @Cacheable(cacheNames = CacheNames.HOT_SEARCH_BOARD, key = "#date")
     public List<HotSearch> board(LocalDate date) {
         requireDate(date);
@@ -75,7 +75,7 @@ public class HotSearchServiceImpl extends ServiceImpl<HotSearchMapper, HotSearch
             HotSearch row = rows.get(index);
             int rank = index + 1;
             if (row.getRank() == null || row.getRank() != rank) {
-                // 只填 id 和 rank：updateById 跳过 null 字段，SET 子句里就只有 `rank` 一列
+                // 只填 id 和 rank：updateById 跳过 null 字段，SET 子句里就只有 rank 一列
                 HotSearch patch = new HotSearch();
                 patch.setId(row.getId());
                 patch.setRank(rank);

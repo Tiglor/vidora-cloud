@@ -4,20 +4,33 @@ server:
 spring:
   application:
     name: gateway-service
+  config:
+    import: optional:nacos:${spring.application.name}.yaml
 
   # Redis
   data:
     redis:
-      host: ${SPRING_DATA_REDIS_HOST:127.0.0.1}
-      port: ${SPRING_DATA_REDIS_PORT:6379}
-      password: ${SPRING_DATA_REDIS_PASSWORD:xiao123456}
-      database: 0
+      host: ${SPRING_DATA_REDIS_HOST:192.168.1.56}
+      port: ${SPRING_DATA_REDIS_PORT:6378}
+      password: ${SPRING_DATA_REDIS_PASSWORD:lims@2026nw}
+      database: ${SPRING_DATA_REDIS_DATABASE:3}
 
   cloud:
-    # Nacos：当前只用服务注册与发现，配置中心暂缓（重新启用步骤见 .code/ARCHITECTURE.md 6.2）
+    # Nacos：服务注册与发现 + 配置中心（独立命名空间 vidora）
     nacos:
       discovery:
-        server-addr: 127.0.0.1:8848
+        server-addr: ${NACOS_SERVER_ADDR:192.168.1.58:8848}
+        namespace: ${NACOS_NAMESPACE:d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+      config:
+        server-addr: ${NACOS_SERVER_ADDR:192.168.1.58:8848}
+        namespace: ${NACOS_NAMESPACE:d25a6ece-00d8-4cfd-b7ac-5a0a755f3cbe}
+        username: ${NACOS_USERNAME:nacos}
+        password: ${NACOS_PASSWORD:nacos}
+        group: DEFAULT_GROUP
+        file-extension: yaml
+        refresh-enabled: true
 
     # Spring Cloud Gateway (5.0 前缀变更为 spring.cloud.gateway.server.webflux)
     gateway:
